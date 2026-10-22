@@ -17,12 +17,12 @@ public class RTSCamera : MonoBehaviour
     [SerializeField] private float zoomSpeed = 5f;
 
     [Header("Zoom Limits (Height Y)")]
-    [SerializeField] private float minZoom = 6f;
-    [SerializeField] private float maxZoom = 24f;
+    [SerializeField] private float minZoom = 8f;
+    [SerializeField] private float maxZoom = 34f;
 
     [Header("Pan Limits (world X/Z)")]
     [SerializeField] private Vector2 panCenter = Vector2.zero;
-    [SerializeField] private Vector2 panExtents = new Vector2(26f, 26f);
+    [SerializeField] private Vector2 panExtents = new Vector2(24f, 24f);
 
     [Header("Focus")]
     [SerializeField] private float focusDuration = 0.7f;

@@ -1,20 +1,26 @@
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace IslandOfWar.EditorTools
 {
     /// <summary>
-    /// Собирает остров 5x5 по логике проекта: 4 базы в углах, 4 тактические зоны по краям,
-    /// крест из 5 центральных зон и 12 ресурсных (по 4 дерева / еды / железа).
-    /// Индекс зоны = row * 5 + col, как в MapManager.GetZone и GameManager.
+    /// Собирает остров: рельеф с холмом, круглый берег, океан с волнами и пеной,
+    /// 25 зон 5x5 с моделями (ёлки, пальмы, камни, дома, башни, пшеница, кристаллы).
+    /// Индекс зоны = row * 5 + col, как в MapManager.GetZone.
     /// </summary>
     public static class IOWBuildIslandMap
     {
-        const float Cell = 3.2f;
+        const string RootDir = "Assets/IOW";
+        const string MeshDir = RootDir + "/Meshes";
+        const string TexDir = RootDir + "/Textures";
+        const string MatDir = RootDir + "/Materials";
+
+        const int TerrainCells = 160;
+        const int OceanCells = 160;
+        const int DepthTexSize = 512;
 
         const ZoneType B = ZoneType.Base;
         const ZoneType R = ZoneType.Resource;
@@ -35,7 +41,6 @@ namespace IslandOfWar.EditorTools
         const ResourceType F = ResourceType.Food;
         const ResourceType I = ResourceType.Iron;
 
-        // у каждой базы рядом по одному дереву / еде / железу; центр: еда в середине, по 2 дерева и железа
         static readonly ResourceType[,] Res =
         {
             { N, W, N, F, N },
@@ -45,264 +50,494 @@ namespace IslandOfWar.EditorTools
             { N, F, N, I, N },
         };
 
-        // ------------------------------------------------------------ материалы
-        static Material mBase, mResource, mTactical, mCenter, mSand, mSea, mHouse, mRoof, mTrunk, mFoliage,
-            mWheat, mRock, mGold, mPillar, mMarker, mSelect;
-
+        // ============================================================ точка входа
         [MenuItem("Tools/Island of War/3. Build Island Map (Game scene)")]
         public static void Build()
         {
-            var oldZones = Object.FindObjectsByType<ZoneData>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            if (oldZones.Length > 0)
+            ZoneData[] oldZones = Object.FindObjectsByType<ZoneData>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            GameObject oldRoot = GameObject.Find("Island");
+            if (oldZones.Length > 0 || oldRoot != null)
             {
                 if (!EditorUtility.DisplayDialog("Island of War",
-                        "В сцене найдено зон: " + oldZones.Length + ".\nЗаменить их новым островом 5×5?\n(Тип и ресурс каждой зоны можно потом поправить в инспекторе ZoneData.)",
-                        "Заменить", "Отмена"))
+                        "В сцене уже есть остров/зоны (" + oldZones.Length + ").\nПересобрать остров с нуля?\n(Тип и ресурс зон берутся из таблицы в билдере.)",
+                        "Пересобрать", "Отмена"))
                     return;
-                foreach (var z in oldZones)
+                foreach (ZoneData z in oldZones)
                     if (z != null) Undo.DestroyObjectImmediate(z.gameObject);
+                oldRoot = GameObject.Find("Island");
+                if (oldRoot != null) Undo.DestroyObjectImmediate(oldRoot);
             }
 
-            var oldRoot = GameObject.Find("Island");
-            if (oldRoot != null) Undo.DestroyObjectImmediate(oldRoot);
+            Shader litSh = Shader.Find("IOW/Stylized Lit");
+            Shader oceanSh = Shader.Find("IOW/Ocean");
+            Shader unlitSh = Shader.Find("IOW/Unlit Color");
+            if (litSh == null || oceanSh == null || unlitSh == null)
+            {
+                EditorUtility.DisplayDialog("Island of War",
+                    "Не найдены шейдеры IOW (Assets/Shaders). Проверьте, что файлы .shader импортированы без ошибок (Console), и запустите команду снова.",
+                    "OK");
+                return;
+            }
 
-            CreateMaterials();
+            EnsureDir(MeshDir); EnsureDir(TexDir); EnsureDir(MatDir);
+            IOWIslandShape.Init();
 
-            var root = new GameObject("Island");
+            Light sun = EnsureLight();
+            Vector3 lightDir = sun.transform.forward;
+
+            Texture2D noiseTex = BakeNoiseTexture();
+            Texture2D depthTex = BakeDepthTexture();
+
+            Color haze = new Color(0.66f, 0.84f, 0.91f, 1f);
+
+            Material matLit = MakeMat("Island_Lit", litSh);
+            matLit.SetTexture("_Detail", noiseTex);
+            matLit.SetFloat("_DetailScale", 2.6f);
+            matLit.SetFloat("_DetailStrength", 0.3f);
+            matLit.SetVector("_LightDir", lightDir);
+            matLit.SetColor("_LightColor", new Color(1f, 0.95f, 0.86f, 1f));
+            matLit.SetColor("_Ambient", new Color(0.46f, 0.54f, 0.64f, 1f));
+            EditorUtility.SetDirty(matLit);
+
+            Material matOcean = MakeMat("Island_Ocean", oceanSh);
+            matOcean.SetTexture("_DepthTex", depthTex);
+            matOcean.SetTexture("_Noise", noiseTex);
+            matOcean.SetFloat("_MapExtent", IOWIslandShape.MapHalf);
+            matOcean.SetVector("_LightDir", lightDir);
+            matOcean.SetColor("_ShallowColor", new Color(0.25f, 0.78f, 0.78f, 1f));
+            matOcean.SetColor("_DeepColor", new Color(0.05f, 0.28f, 0.5f, 1f));
+            matOcean.SetColor("_FoamColor", Color.white);
+            matOcean.SetColor("_HazeColor", haze);
+            EditorUtility.SetDirty(matOcean);
+
+            Material matOwner = MakeMat("Island_Owner", unlitSh);
+            matOwner.SetColor("_Color", Color.white);
+            Material matSelect = MakeMat("Island_Select", unlitSh);
+            matSelect.SetColor("_Color", new Color(1f, 0.88f, 0.3f, 1f));
+            EditorUtility.SetDirty(matOwner);
+            EditorUtility.SetDirty(matSelect);
+
+            GameObject root = new GameObject("Island");
             Undo.RegisterCreatedObjectUndo(root, "Build Island");
 
-            // море и песок
-            Prim(PrimitiveType.Cube, "Sea", root.transform, new Vector3(0, -0.12f, 0), new Vector3(80, 0.2f, 80), mSea, true);
-            float sand = Cell * 5f + 1.4f;
-            Prim(PrimitiveType.Cube, "Sand", root.transform, new Vector3(0, 0.05f, 0), new Vector3(sand, 0.3f, sand), mSand, true);
+            MakeMeshObject("Terrain", root.transform, SaveMesh(BuildTerrainMesh(), "IslandTerrain"), matLit);
+            MakeMeshObject("Ocean", root.transform, SaveMesh(BuildOceanMesh(), "OceanSurface"), matOcean);
+            MakeMeshObject("Decor", root.transform, SaveMesh(IOWIslandProps.BuildDecorMesh(), "DecorProps"), matLit);
 
-            // зоны
-            var zones = new List<ZoneData>();
+            float half = IOWIslandShape.TileSize * 0.5f;
+            Mesh ownerMesh = SaveMesh(IOWIslandProps.BuildFrame("OwnerFrame", half - 0.12f, half - 0.30f, 0.045f), "OwnerFrame");
+            Mesh selectMesh = SaveMesh(IOWIslandProps.BuildFrame("SelectFrame", half + 0.16f, half - 0.04f, 0.07f), "SelectFrame");
+
+            List<ZoneData> zones = new List<ZoneData>();
             for (int r = 0; r < 5; r++)
+            {
                 for (int c = 0; c < 5; c++)
-                    zones.Add(BuildZone(root.transform, r, c, Types[r, c], Res[r, c]));
+                {
+                    zones.Add(BuildZone(root.transform, r, c, matLit, matOwner, matSelect, ownerMesh, selectMesh));
+                }
+            }
 
             EnsureMapManager(zones);
-            SetupCamera();
-            EnsureLight();
+            SetupCamera(haze);
 
             if (Object.FindFirstObjectByType<GameManager>() == null)
                 Debug.LogWarning("[IOW] В сцене нет GameManager (нужен объект с GameManager + NetworkIdentity).");
 
-            EditorSceneManager.MarkSceneDirty(root.scene);
+            AssetDatabase.SaveAssets();
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(root.scene);
             Selection.activeGameObject = root;
-            Debug.Log("[IOW] Остров собран: 25 зон. Сохраните сцену (Ctrl+S), чтобы Mirror присвоил зонам sceneId.");
+            Debug.Log("[IOW] Остров собран: рельеф, океан, 25 зон. Сохраните сцену (Ctrl+S). Не двигайте объект Island (карта глубины океана привязана к началу координат).");
         }
 
         // ============================================================ зона
-        static ZoneData BuildZone(Transform parent, int r, int c, ZoneType type, ResourceType res)
+        static ZoneData BuildZone(Transform parent, int r, int c, Material matLit, Material matOwner, Material matSelect,
+            Mesh ownerMesh, Mesh selectMesh)
         {
-            float x = (c - 2) * Cell;
-            float z = (r - 2) * Cell;
+            ZoneType type = Types[r, c];
+            ResourceType res = Res[r, c];
+            int idx = r * 5 + c;
 
-            var zoneGo = new GameObject("Zone_" + r + "_" + c);
+            GameObject zoneGo = new GameObject("Zone_" + r + "_" + c);
             zoneGo.transform.SetParent(parent, false);
-            zoneGo.transform.localPosition = new Vector3(x, 0f, z);
+            zoneGo.transform.localPosition = IOWIslandShape.ZoneCenter(r, c);
 
-            float h;
-            Material tileMat;
-            switch (type)
-            {
-                case ZoneType.Base: h = 0.8f; tileMat = mBase; break;
-                case ZoneType.Center: h = 0.6f; tileMat = mCenter; break;
-                case ZoneType.Tactical: h = 0.7f; tileMat = mTactical; break;
-                default: h = 0.5f; tileMat = mResource; break;
-            }
+            // плитка + всё, что на ней стоит (один меш, один draw call)
+            GameObject tile = new GameObject("Tile");
+            tile.transform.SetParent(zoneGo.transform, false);
+            Mesh mesh = SaveMesh(IOWIslandProps.BuildZoneMesh(type, res, idx), "Zone_" + r + "_" + c);
+            tile.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer mr = tile.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = matLit;
+            SetupRenderer(mr);
 
-            // плитка (с коллайдером - по нему кликает ZoneClicker)
-            var tile = Prim(PrimitiveType.Cube, "Tile", zoneGo.transform, new Vector3(0, h / 2f, 0),
-                new Vector3(Cell * 0.92f, h, Cell * 0.92f), tileMat, true);
+            // коллайдер по плитке (чуть выше, чтобы попадать по основанию деревьев)
+            BoxCollider col = tile.AddComponent<BoxCollider>();
+            float s = IOWIslandShape.TileSize;
+            col.center = new Vector3(0f, -0.325f, 0f);
+            col.size = new Vector3(s, 1.35f, s);
 
-            // рамка выделения и кольцо владельца
-            var ring = Prim(PrimitiveType.Cube, "SelectionRing", zoneGo.transform, new Vector3(0, 0.03f, 0),
-                new Vector3(Cell * 0.99f, 0.05f, Cell * 0.99f), mSelect, false);
+            GameObject owner = MakeMeshObject("OwnerMarker", zoneGo.transform, ownerMesh, matOwner);
+            owner.SetActive(false);
+            GameObject ring = MakeMeshObject("SelectionRing", zoneGo.transform, selectMesh, matSelect);
             ring.SetActive(false);
-            var marker = Prim(PrimitiveType.Cylinder, "OwnerMarker", zoneGo.transform, new Vector3(0, h + 0.02f, 0),
-                new Vector3(Cell * 0.8f, 0.02f, Cell * 0.8f), mMarker, false);
-            marker.SetActive(false);
 
-            AddProps(zoneGo.transform, type, res, h);
-
-            var zone = zoneGo.AddComponent<ZoneData>(); // NetworkIdentity добавится автоматически
+            if (zoneGo.GetComponent<Mirror.NetworkIdentity>() == null)
+                zoneGo.AddComponent<Mirror.NetworkIdentity>();
+            ZoneData zone = zoneGo.AddComponent<ZoneData>();
             zone.Type = type;
             zone.Resource = res;
 
-            var vis = zoneGo.AddComponent<ZoneVisual>();
-            vis.ownerMarker = marker.GetComponent<Renderer>();
+            ZoneVisual vis = zoneGo.AddComponent<ZoneVisual>();
+            vis.ownerMarker = owner.GetComponent<Renderer>();
             vis.selectionRing = ring;
             return zone;
         }
 
-        static void AddProps(Transform zone, ZoneType type, ResourceType res, float top)
+        // ============================================================ рельеф
+        static Mesh BuildTerrainMesh()
         {
-            float s = type == ZoneType.Center ? 0.8f : 1f;
+            int n = TerrainCells;
+            int vc = n + 1;
+            float half = IOWIslandShape.TerrainHalf;
+            float step = 2f * half / n;
 
-            switch (type)
+            Vector3[] v = new Vector3[vc * vc];
+            float[] ws = new float[vc * vc];
+            for (int j = 0; j < vc; j++)
             {
-                case ZoneType.Base:
-                    Prim(PrimitiveType.Cube, "House", zone, new Vector3(0, top + 0.35f, 0), new Vector3(1.1f, 0.7f, 1.1f), mHouse, false);
-                    var roof = Prim(PrimitiveType.Cube, "Roof", zone, new Vector3(0, top + 0.92f, 0), new Vector3(0.85f, 0.45f, 0.85f), mRoof, false);
-                    roof.transform.localRotation = Quaternion.Euler(0, 45, 0);
-                    return;
-
-                case ZoneType.Tactical:
-                    Prim(PrimitiveType.Cylinder, "Pillar", zone, new Vector3(0, top + 0.45f, 0), new Vector3(0.5f, 0.45f, 0.5f), mPillar, false);
-                    Prim(PrimitiveType.Cube, "Cap", zone, new Vector3(0, top + 0.98f, 0), new Vector3(0.8f, 0.15f, 0.8f), mPillar, false);
-                    return;
-
-                case ZoneType.Center:
-                    Prim(PrimitiveType.Cylinder, "Plate", zone, new Vector3(0, top + 0.06f, 0), new Vector3(1.9f, 0.06f, 1.9f), mGold, false);
-                    break;
+                for (int i = 0; i < vc; i++)
+                {
+                    float x = -half + i * step, z = -half + j * step;
+                    float w;
+                    float h = IOWIslandShape.Final(x, z, out w);
+                    v[j * vc + i] = new Vector3(x, h, z);
+                    ws[j * vc + i] = w;
+                }
             }
 
-            // ресурсные и центральные зоны: декор по типу ресурса
-            switch (res)
+            int[] tris = new int[n * n * 6];
+            int t = 0;
+            for (int j = 0; j < n; j++)
             {
-                case ResourceType.Wood:
-                    Vector2[] trees = { new Vector2(-0.7f, -0.5f), new Vector2(0.6f, -0.4f), new Vector2(0f, 0.7f), new Vector2(-0.55f, 0.55f) };
-                    foreach (var p in trees)
-                    {
-                        Prim(PrimitiveType.Cylinder, "Trunk", zone, new Vector3(p.x * s, top + 0.25f * s, p.y * s), new Vector3(0.14f, 0.25f, 0.14f) * s, mTrunk, false);
-                        Prim(PrimitiveType.Sphere, "Foliage", zone, new Vector3(p.x * s, top + 0.8f * s, p.y * s), new Vector3(0.7f, 0.8f, 0.7f) * s, mFoliage, false);
-                    }
-                    break;
+                for (int i = 0; i < n; i++)
+                {
+                    int a = j * vc + i, b = (j + 1) * vc + i, c = (j + 1) * vc + i + 1, d = j * vc + i + 1;
+                    tris[t++] = a; tris[t++] = b; tris[t++] = c;
+                    tris[t++] = a; tris[t++] = c; tris[t++] = d;
+                }
+            }
 
-                case ResourceType.Food:
-                    for (int ix = -1; ix <= 1; ix += 2)
-                        for (int iz = -1; iz <= 1; iz += 2)
-                            Prim(PrimitiveType.Cylinder, "Wheat", zone, new Vector3(ix * 0.5f * s, top + 0.22f * s, iz * 0.5f * s), new Vector3(0.32f, 0.22f, 0.32f) * s, mWheat, false);
-                    break;
+            Mesh m = new Mesh();
+            m.name = "IslandTerrain";
+            m.indexFormat = IndexFormat.UInt32;
+            m.vertices = v;
+            m.triangles = tris;
+            m.RecalculateNormals();
 
-                case ResourceType.Iron:
-                    var r1 = Prim(PrimitiveType.Cube, "Rock", zone, new Vector3(-0.5f * s, top + 0.25f * s, -0.3f * s), new Vector3(0.6f, 0.5f, 0.55f) * s, mRock, false);
-                    r1.transform.localRotation = Quaternion.Euler(0, 20, 0);
-                    var r2 = Prim(PrimitiveType.Cube, "Rock", zone, new Vector3(0.5f * s, top + 0.35f * s, 0.1f * s), new Vector3(0.5f, 0.7f, 0.5f) * s, mRock, false);
-                    r2.transform.localRotation = Quaternion.Euler(0, -15, 0);
-                    var r3 = Prim(PrimitiveType.Cube, "Rock", zone, new Vector3(0f, top + 0.18f * s, 0.65f * s), new Vector3(0.45f, 0.35f, 0.45f) * s, mRock, false);
-                    r3.transform.localRotation = Quaternion.Euler(0, 40, 0);
-                    break;
+            Vector3[] nr = m.normals;
+            Color[] colors = new Color[v.Length];
+            for (int k = 0; k < v.Length; k++)
+            {
+                float x = v[k].x, z = v[k].z;
+                float rr = Mathf.Sqrt(x * x + z * z);
+                float th = Mathf.Atan2(z, x);
+                float tt = rr / IOWIslandShape.CoastRadius(th);
+                colors[k] = TerrainColor(x, z, v[k].y, 1f - nr[k].y, ws[k], tt, IOWIslandShape.Cliff(th));
+            }
+            m.colors = colors;
+            m.RecalculateBounds();
+            return m;
+        }
+
+        static Color TerrainColor(float x, float z, float h, float slope, float wsum, float t, float cliff)
+        {
+            float n1 = Mathf.PerlinNoise(x * 0.35f + 50f, z * 0.35f + 50f);
+            float n2 = Mathf.PerlinNoise(x * 1.3f + 5f, z * 1.3f + 5f);
+
+            if (h < 0f)
+            {
+                Color wet = IOWIslandProps.Col("#c9b47c"), deepC = IOWIslandProps.Col("#4f8b92");
+                return Color.Lerp(wet, deepC, Mathf.Clamp01(-h / 2.2f));
+            }
+
+            Color sandL = IOWIslandProps.Col("#ecdba6"), sandW = IOWIslandProps.Col("#cdb67b");
+            Color g1 = IOWIslandProps.Col("#68ad46"), g2 = IOWIslandProps.Col("#4c8c3a"), hi = IOWIslandProps.Col("#8db853");
+            Color rock = IOWIslandProps.Col("#8b857b"), rockD = IOWIslandProps.Col("#6f6a62");
+            Color dirt = IOWIslandProps.Col("#917349");
+
+            Color grass = Color.Lerp(g1, g2, n1);
+            grass = Color.Lerp(grass, hi, IOWIslandShape.Smooth(2.2f, 3.4f, h) * 0.8f);
+
+            float beach = 1f - IOWIslandShape.Smooth(0.32f, 0.7f, h);
+            Color sand = Color.Lerp(sandW, sandL, IOWIslandShape.Smooth(0f, 0.3f, h));
+            Color col = Color.Lerp(grass, sand, beach);
+
+            float rockW = IOWIslandShape.Smooth(0.08f, 0.22f, slope);
+            rockW = Mathf.Max(rockW, cliff * IOWIslandShape.Smooth(0.78f, 0.9f, t) * IOWIslandShape.Smooth(0.2f, 0.5f, h));
+            col = Color.Lerp(col, Color.Lerp(rock, rockD, n2), rockW);
+
+            // тропинки между зонами
+            col = Color.Lerp(col, dirt, Mathf.Clamp01(wsum) * (1f - beach) * 0.9f);
+            return IOWIslandProps.Mul(col, 0.94f + 0.12f * n2);
+        }
+
+        // ============================================================ океан
+        static Mesh BuildOceanMesh()
+        {
+            int n = OceanCells;
+            int vc = n + 1;
+            float big = 700f;
+
+            Vector3[] v = new Vector3[vc * vc];
+            for (int j = 0; j < vc; j++)
+            {
+                for (int i = 0; i < vc; i++)
+                {
+                    float u = (i / (float)n) * 2f - 1f;
+                    float w = (j / (float)n) * 2f - 1f;
+                    float x = big * Mathf.Sign(u) * Mathf.Pow(Mathf.Abs(u), 3f);
+                    float z = big * Mathf.Sign(w) * Mathf.Pow(Mathf.Abs(w), 3f);
+                    v[j * vc + i] = new Vector3(x, 0f, z);
+                }
+            }
+
+            int[] tris = new int[n * n * 6];
+            int t = 0;
+            for (int j = 0; j < n; j++)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    int a = j * vc + i, b = (j + 1) * vc + i, c = (j + 1) * vc + i + 1, d = j * vc + i + 1;
+                    tris[t++] = a; tris[t++] = b; tris[t++] = c;
+                    tris[t++] = a; tris[t++] = c; tris[t++] = d;
+                }
+            }
+
+            Mesh m = new Mesh();
+            m.name = "OceanSurface";
+            m.indexFormat = IndexFormat.UInt32;
+            m.vertices = v;
+            m.triangles = tris;
+            m.RecalculateBounds();
+            return m;
+        }
+
+        // ============================================================ текстуры
+        static float Hash(int x, int y, int seed)
+        {
+            unchecked
+            {
+                int h = x * 374761393 + y * 668265263 + seed * 1442695041;
+                h = (h ^ (h >> 13)) * 1274126177;
+                h ^= h >> 16;
+                return (h & 0xFFFFFF) / (float)0x1000000;
             }
         }
 
-        // ============================================================ сцена
+        static int Wrap(int v, int period) { return ((v % period) + period) % period; }
+
+        // бесшовный value-noise
+        static float VNoise(float x, float y, int period, int seed)
+        {
+            int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+            float fx = x - x0, fy = y - y0;
+            fx = fx * fx * (3f - 2f * fx);
+            fy = fy * fy * (3f - 2f * fy);
+            int xa = Wrap(x0, period), xb = Wrap(x0 + 1, period);
+            int ya = Wrap(y0, period), yb = Wrap(y0 + 1, period);
+            float a = Hash(xa, ya, seed), b = Hash(xb, ya, seed), c = Hash(xa, yb, seed), d = Hash(xb, yb, seed);
+            return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, d, fx), fy);
+        }
+
+        static Texture2D BakeNoiseTexture()
+        {
+            int size = 256;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            int[] periods = { 4, 8, 16, 32 };
+            float[] amps = { 0.5f, 0.25f, 0.125f, 0.0625f };
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x / (float)size, v = y / (float)size;
+                    float n = 0f;
+                    for (int o = 0; o < 4; o++) n += amps[o] * VNoise(u * periods[o], v * periods[o], periods[o], 11 + o * 7);
+                    float val = Mathf.Clamp01((n / 0.9375f - 0.5f) * 1.7f + 0.5f);
+                    px[y * size + x] = new Color(val, val, val, 1f);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return SavePng(tex, TexDir + "/iow_noise.png", true, true);
+        }
+
+        static Texture2D BakeDepthTexture()
+        {
+            int size = DepthTexSize;
+            float ext = IOWIslandShape.MapHalf;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Color[] px = new Color[size * size];
+            for (int py = 0; py < size; py++)
+            {
+                for (int pxi = 0; pxi < size; pxi++)
+                {
+                    float x = ((pxi + 0.5f) / size) * 2f * ext - ext;
+                    float z = ((py + 0.5f) / size) * 2f * ext - ext;
+                    float w;
+                    float h = IOWIslandShape.Final(x, z, out w);
+                    float d = Mathf.Clamp01(-h / IOWIslandShape.DepthMax);
+                    px[py * size + pxi] = new Color(d, d, d, 1f);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return SavePng(tex, TexDir + "/iow_ocean_depth.png", false, false);
+        }
+
+        static Texture2D SavePng(Texture2D tex, string path, bool repeat, bool mips)
+        {
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+
+            TextureImporter imp = (TextureImporter)AssetImporter.GetAtPath(path);
+            imp.textureType = TextureImporterType.Default;
+            imp.sRGBTexture = false;
+            imp.wrapMode = repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            imp.filterMode = FilterMode.Bilinear;
+            imp.mipmapEnabled = mips;
+            imp.textureCompression = TextureImporterCompression.Uncompressed;
+            imp.alphaSource = TextureImporterAlphaSource.None;
+            imp.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        // ============================================================ утилиты
+        static void EnsureDir(string path)
+        {
+            if (!Directory.Exists(path)) Directory.CreateDirectory(path);
+        }
+
+        static Material MakeMat(string name, Shader sh)
+        {
+            string path = MatDir + "/" + name + ".mat";
+            Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(sh);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            else
+            {
+                m.shader = sh;
+            }
+            return m;
+        }
+
+        /// <summary>Сохраняет меш как ассет (перезаписывает существующий, сохраняя GUID).</summary>
+        static Mesh SaveMesh(Mesh mesh, string name)
+        {
+            string path = MeshDir + "/" + name + ".asset";
+            mesh.name = name;
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing != null)
+            {
+                EditorUtility.CopySerialized(mesh, existing);
+                Object.DestroyImmediate(mesh);
+                return existing;
+            }
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+
+        static void SetupRenderer(MeshRenderer mr)
+        {
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.lightProbeUsage = LightProbeUsage.Off;
+            mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        }
+
+        static GameObject MakeMeshObject(string name, Transform parent, Mesh mesh, Material mat)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            SetupRenderer(mr);
+            return go;
+        }
+
+        static Light EnsureLight()
+        {
+            Light sun = null;
+            foreach (Light l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            {
+                if (l.type == LightType.Directional) { sun = l; break; }
+            }
+            if (sun == null)
+            {
+                GameObject go = new GameObject("Directional Light", typeof(Light));
+                sun = go.GetComponent<Light>();
+                sun.type = LightType.Directional;
+                Undo.RegisterCreatedObjectUndo(go, "Create Light");
+            }
+            sun.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
+            sun.shadows = LightShadows.None; // тени не используются - остров дешёвый по GPU
+            sun.color = new Color(1f, 0.95f, 0.86f, 1f);
+            EditorUtility.SetDirty(sun);
+            return sun;
+        }
+
         static void EnsureMapManager(List<ZoneData> zones)
         {
-            var mm = Object.FindFirstObjectByType<MapManager>();
+            MapManager mm = Object.FindFirstObjectByType<MapManager>();
             if (mm == null)
             {
-                var go = new GameObject("MapManager"); // NetworkIdentity добавится через RequireComponent
+                GameObject go = new GameObject("MapManager");
                 Undo.RegisterCreatedObjectUndo(go, "Create MapManager");
+                go.AddComponent<Mirror.NetworkIdentity>();
                 mm = go.AddComponent<MapManager>();
+            }
+            else if (mm.GetComponent<Mirror.NetworkIdentity>() == null)
+            {
+                mm.gameObject.AddComponent<Mirror.NetworkIdentity>();
             }
             mm.zones = zones;
             EditorUtility.SetDirty(mm);
         }
 
-        static void SetupCamera()
+        static void SetupCamera(Color haze)
         {
             Camera cam = Camera.main;
             if (cam == null) cam = Object.FindFirstObjectByType<Camera>();
             if (cam == null)
             {
-                var go = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
+                GameObject go = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
                 go.tag = "MainCamera";
                 Undo.RegisterCreatedObjectUndo(go, "Create Camera");
                 cam = go.GetComponent<Camera>();
             }
 
-            if (cam.GetComponent<RTSCamera>() == null) cam.gameObject.AddComponent<RTSCamera>();
+            RTSCamera rts = cam.GetComponent<RTSCamera>();
+            if (rts == null) rts = cam.gameObject.AddComponent<RTSCamera>();
             if (Object.FindFirstObjectByType<ZoneClicker>() == null) cam.gameObject.AddComponent<ZoneClicker>();
 
-            // стартовая поза (в игре камера сама повернётся к базе игрока)
-            cam.transform.SetPositionAndRotation(new Vector3(-6f, 14f, -12f), Quaternion.Euler(55f, 25f, 0f));
+            // лимиты камеры под остров побольше
+            SerializedObject so = new SerializedObject(rts);
+            SerializedProperty p;
+            p = so.FindProperty("minZoom"); if (p != null) p.floatValue = 8f;
+            p = so.FindProperty("maxZoom"); if (p != null) p.floatValue = 34f;
+            p = so.FindProperty("panExtents"); if (p != null) p.vector2Value = new Vector2(24f, 24f);
+            so.ApplyModifiedProperties();
+
+            cam.transform.SetPositionAndRotation(new Vector3(-9f, 20f, -24f), Quaternion.Euler(52f, 20f, 0f));
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.03f, 0.04f, 0.05f);
+            cam.backgroundColor = haze;
+            cam.farClipPlane = 1500f;
             EditorUtility.SetDirty(cam);
-        }
-
-        static void EnsureLight()
-        {
-            if (Object.FindFirstObjectByType<Light>() != null) return;
-            var go = new GameObject("Directional Light", typeof(Light));
-            var l = go.GetComponent<Light>();
-            l.type = LightType.Directional;
-            l.intensity = 1.1f;
-            go.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-            Undo.RegisterCreatedObjectUndo(go, "Create Light");
-        }
-
-        // ============================================================ утилиты
-        static void CreateMaterials()
-        {
-            mBase = Mat("Zone_Base", Hex("#8a5a34"));
-            mResource = Mat("Zone_Resource", Hex("#2f7d3a"));
-            mTactical = Mat("Zone_Tactical", Hex("#d9dde3"));
-            mCenter = Mat("Zone_Center", Hex("#e2cf3a"));
-            mSand = Mat("Island_Sand", Hex("#d8c38a"));
-            mSea = Mat("Island_Sea", Hex("#2a6f97"));
-            mHouse = Mat("Prop_House", Hex("#cbb58c"));
-            mRoof = Mat("Prop_Roof", Hex("#8c3b2e"));
-            mTrunk = Mat("Prop_Trunk", Hex("#6b4a2b"));
-            mFoliage = Mat("Prop_Foliage", Hex("#1f6a2a"));
-            mWheat = Mat("Prop_Wheat", Hex("#d6b544"));
-            mRock = Mat("Prop_Rock", Hex("#59636f"));
-            mGold = Mat("Prop_Gold", Hex("#f0c93a"));
-            mPillar = Mat("Prop_Pillar", Hex("#aeb6bf"));
-            mMarker = Mat("Owner_Marker", Color.white);
-            mSelect = Mat("Selection_Ring", Hex("#ffe066"));
-        }
-
-        static Color Hex(string hex)
-        {
-            Color c;
-            ColorUtility.TryParseHtmlString(hex, out c);
-            return c;
-        }
-
-        static Material Mat(string name, Color color)
-        {
-            const string dir = "Assets/IOW/Materials";
-            Directory.CreateDirectory(dir);
-            string path = dir + "/" + name + ".mat";
-
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (mat == null)
-            {
-                Shader shader = null;
-                if (GraphicsSettings.currentRenderPipeline != null)
-                    shader = Shader.Find("Universal Render Pipeline/Lit");
-                if (shader == null) shader = Shader.Find("Standard");
-                mat = new Material(shader);
-                AssetDatabase.CreateAsset(mat, path);
-            }
-
-            mat.color = color;
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.15f);
-            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.15f);
-            EditorUtility.SetDirty(mat);
-            return mat;
-        }
-
-        static GameObject Prim(PrimitiveType type, string name, Transform parent, Vector3 localPos, Vector3 scale,
-            Material mat, bool keepCollider)
-        {
-            var go = GameObject.CreatePrimitive(type);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = localPos;
-            go.transform.localScale = scale;
-            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
-            if (!keepCollider)
-            {
-                var col = go.GetComponent<Collider>();
-                if (col != null) Object.DestroyImmediate(col);
-            }
-            return go;
         }
     }
 }
