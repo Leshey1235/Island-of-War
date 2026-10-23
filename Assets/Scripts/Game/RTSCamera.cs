@@ -13,16 +13,16 @@ using UnityEngine.InputSystem;
 public class RTSCamera : MonoBehaviour
 {
     [Header("Movement Settings")]
-    [SerializeField] private float panSpeed = 1.5f;
-    [SerializeField] private float zoomSpeed = 5f;
+    [SerializeField] private float panSpeed = 2.4f;
+    [SerializeField] private float zoomSpeed = 8f;
 
     [Header("Zoom Limits (Height Y)")]
-    [SerializeField] private float minZoom = 8f;
-    [SerializeField] private float maxZoom = 34f;
+    [SerializeField] private float minZoom = 10f;
+    [SerializeField] private float maxZoom = 70f;
 
     [Header("Pan Limits (world X/Z)")]
     [SerializeField] private Vector2 panCenter = Vector2.zero;
-    [SerializeField] private Vector2 panExtents = new Vector2(24f, 24f);
+    [SerializeField] private Vector2 panExtents = new Vector2(64f, 64f);
 
     [Header("Focus")]
     [SerializeField] private float focusDuration = 0.7f;

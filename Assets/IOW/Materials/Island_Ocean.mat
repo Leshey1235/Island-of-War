@@ -33,9 +33,9 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _HazeEnd: 260
-    - _HazeStart: 70
-    - _MapExtent: 64
+    - _HazeEnd: 520
+    - _HazeStart: 160
+    - _MapExtent: 100
     - _WaveHeight: 0.12
     - _WaveSpeed: 1
     m_Colors:

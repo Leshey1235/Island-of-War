@@ -10,12 +10,12 @@ Shader "IOW/Ocean"
         _HazeColor ("Horizon haze color", Color) = (0.66, 0.84, 0.91, 1)
         _DepthTex ("Depth map (R: 0 shore .. 1 deep)", 2D) = "black" {}
         _Noise ("Noise", 2D) = "gray" {}
-        _MapExtent ("Depth map half size (world)", Float) = 64
-        _WaveHeight ("Wave height", Float) = 0.12
+        _MapExtent ("Depth map half size (world)", Float) = 100
+        _WaveHeight ("Wave height", Float) = 0.16
         _WaveSpeed ("Wave speed", Float) = 1
         _LightDir ("Light direction (world)", Vector) = (0.35, -0.8, 0.45, 0)
-        _HazeStart ("Haze start distance", Float) = 70
-        _HazeEnd ("Haze end distance", Float) = 260
+        _HazeStart ("Haze start distance", Float) = 160
+        _HazeEnd ("Haze end distance", Float) = 520
     }
     SubShader
     {
@@ -67,14 +67,14 @@ Shader "IOW/Ocean"
                 float2 d1 = normalize(float2(1.0, 0.6));
                 float2 d2 = normalize(float2(-0.4, 1.0));
                 float2 d3 = normalize(float2(0.8, -0.5));
-                float w1 = 0.45 * dot(d1, wp.xz) + t * 1.2;
-                float w2 = 0.7 * dot(d2, wp.xz) + t * 1.6;
-                float w3 = 1.1 * dot(d3, wp.xz) + t * 2.1;
+                float w1 = 0.30 * dot(d1, wp.xz) + t * 1.1;
+                float w2 = 0.48 * dot(d2, wp.xz) + t * 1.5;
+                float w3 = 0.80 * dot(d3, wp.xz) + t * 2.0;
 
                 float h = sin(w1) * 0.6 + sin(w2) * 0.3 + sin(w3) * 0.15;
-                float2 dh = cos(w1) * 0.6 * 0.45 * d1
-                          + cos(w2) * 0.3 * 0.7 * d2
-                          + cos(w3) * 0.15 * 1.1 * d3;
+                float2 dh = cos(w1) * 0.6 * 0.30 * d1
+                          + cos(w2) * 0.3 * 0.48 * d2
+                          + cos(w3) * 0.15 * 0.80 * d3;
 
                 wp.y += h * amp;
                 o.wnrm = normalize(float3(-dh.x * amp, 1.0, -dh.y * amp));

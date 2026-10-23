@@ -316,7 +316,7 @@ public class UIManager : MonoBehaviour
     private static string DescribeZone(ZoneData z, int index)
     {
         if (z.Type == ZoneType.Base) return "Base";
-        string label = z.Type.ToString();
+        string label = z.Type == ZoneType.Tactical ? "Bridge" : z.Type.ToString();
         if (z.Resource != ResourceType.None) label += " (" + z.Resource + ")";
         return label + " #" + index;
     }
@@ -547,7 +547,7 @@ public class UIManager : MonoBehaviour
         bool mine = local != null && !local.IsDefeated && !unowned && z.OwnerPlayerIndex == local.PlayerIndex;
         int idle = local != null ? local.IdleWorkers : 0;
 
-        zoneTitleText.text = z.Type.ToString().ToUpperInvariant() + " ZONE";
+        zoneTitleText.text = z.Type == ZoneType.Tactical ? "BRIDGE" : z.Type.ToString().ToUpperInvariant() + " ZONE";
         zoneAccent.color = ZoneColor(z.Type);
 
         // владелец

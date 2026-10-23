@@ -233,12 +233,21 @@ namespace IslandOfWar.EditorTools
         }
 
         // ------------------------------------------------------------ результат
-        public Mesh ToMesh(string name)
+        public Mesh ToMesh(string name) { return ToMesh(name, Vector3.zero); }
+
+        /// <summary>Меш со сдвигом: вершины в мировых координатах переводятся в локальные (root зоны стоит в anchor).</summary>
+        public Mesh ToMesh(string name, Vector3 offset)
         {
             Mesh m = new Mesh();
             m.name = name;
             m.indexFormat = IndexFormat.UInt32;
-            m.SetVertices(verts);
+            if (offset != Vector3.zero)
+            {
+                List<Vector3> shifted = new List<Vector3>(verts.Count);
+                for (int i = 0; i < verts.Count; i++) shifted.Add(verts[i] - offset);
+                m.SetVertices(shifted);
+            }
+            else m.SetVertices(verts);
             m.SetNormals(norms);
             m.SetColors(cols);
             m.SetTriangles(tris, 0);

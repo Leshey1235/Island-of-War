@@ -2,142 +2,381 @@ using UnityEngine;
 
 namespace IslandOfWar.EditorTools
 {
+    public struct BridgeInfo
+    {
+        public int zone;     // индекс зоны (row*5+col)
+        public Vector2 J;    // центр моста
+        public Vector2 L, R; // концы пролёта через фьорд (на берегах соседних лопастей)
+        public Vector2 A;    // конец отростка к кресту
+    }
+
     /// <summary>
-    /// Форма острова: круглая береговая линия с шумом, холм в центре, пляж, скалы,
-    /// выровненные площадки под 25 зон. Всё детерминировано - остров одинаков у всех игроков.
+    /// Форма карты. Центральный крест + 4 угловые лопасти (база + 3 ресурсные зоны), между ними фьорды,
+    /// через которые переброшены мосты (тактические зоны). Территории зон - не квадраты, а извилистые
+    /// области (диаграмма Вороного с деформацией), всё симметрично при повороте на 90 градусов.
     /// </summary>
     public static class IOWIslandShape
     {
-        public const float Cell = 4.2f;            // шаг между центрами зон
-        public const float TileSize = 3.7f;        // размер плитки зоны
-        public const float IslandRadius = 18.5f;   // средний радиус берега
-        public const float SeaDepth = 3.8f;        // глубина дна у края карты
-        public const float DepthMax = 3.0f;        // глубина, на которой вода считается "глубокой"
-        public const float TerrainHalf = 36f;      // половина стороны меша рельефа
-        public const float MapHalf = 64f;          // половина стороны карты глубины для океана
+        public const float Cell = 16f;
+        public const float SeaDepth = 3.8f;
+        public const float DepthMax = 3.0f;
+        public const float TerrainHalf = 64f;
+        public const float MapHalf = 100f;
+        public const float BridgeDeckY = 2.4f;
+        public const float BridgeWidth = 3.4f;
+        public const int SiteCount = 21;
 
-        static readonly float[] plateau = new float[25];
+        const ZoneType B = ZoneType.Base;
+        const ZoneType R = ZoneType.Resource;
+        const ZoneType T = ZoneType.Tactical;
+        const ZoneType C = ZoneType.Center;
 
+        // индекс зоны = row * 5 + col (как в MapManager.GetZone)
+        public static readonly ZoneType[,] Types =
+        {
+            { B, R, T, R, B },
+            { R, R, C, R, R },
+            { T, C, C, C, T },
+            { R, R, C, R, R },
+            { B, R, T, R, B },
+        };
+
+        const ResourceType N = ResourceType.None;
+        const ResourceType W = ResourceType.Wood;
+        const ResourceType F = ResourceType.Food;
+        const ResourceType I = ResourceType.Iron;
+
+        public static readonly ResourceType[,] Res =
+        {
+            { N, W, N, F, N },
+            { F, I, W, W, I },
+            { N, I, F, W, N },
+            { I, W, I, F, W },
+            { N, F, N, I, N },
+        };
+
+        public static readonly Vector2[] SitePos = new Vector2[SiteCount];
+        public static readonly int[] SiteZone = new int[SiteCount];
+        static readonly bool[] siteIsBase = new bool[SiteCount];
+        static readonly float[] basePad = new float[SiteCount];
+        static readonly int[] zoneSite = new int[25];
+        public static readonly BridgeInfo[] Bridges = new BridgeInfo[4];
+        static float centerPad;
+        static bool padsReady;
+        static readonly float[] tmpDist = new float[SiteCount];
+
+        // ============================================================ утилиты
         public static float Smooth(float a, float b, float x)
         {
             float t = Mathf.Clamp01((x - a) / (b - a));
             return t * t * (3f - 2f * t);
         }
 
-        static float PN(float x, float z, float o)
+        static float N2(float x, float z, float o)
         {
-            return Mathf.PerlinNoise(x + o + 100f, z + o * 1.37f + 100f);
+            return Mathf.PerlinNoise(x + o + 200f, z + o * 1.31f + 200f);
         }
 
-        static float Fbm(float x, float z)
+        /// <summary>Шум, инвариантный к повороту на 90 градусов (среднее по 4 поворотам).</summary>
+        static float SymNoise(float x, float z, float freq, float o)
         {
-            return PN(x * 0.11f, z * 0.11f, 17.3f) * 0.6f
-                 + PN(x * 0.27f, z * 0.27f, 41.7f) * 0.3f
-                 + PN(x * 0.6f, z * 0.6f, 5.1f) * 0.1f;
-        }
-
-        public static float CoastRadius(float theta)
-        {
-            return IslandRadius * (1f + 0.05f * Mathf.Sin(3f * theta + 0.7f)
-                                      + 0.03f * Mathf.Sin(5f * theta + 2.1f)
-                                      + 0.02f * Mathf.Sin(9f * theta + 4.0f));
-        }
-
-        /// <summary>0..1: где берег скалистый (обрывы), а где пологий пляж.</summary>
-        public static float Cliff(float theta)
-        {
-            float n = PN(Mathf.Cos(theta) * 1.6f + 3f, Mathf.Sin(theta) * 1.6f + 3f, 9.9f);
-            return Smooth(0.55f, 0.75f, n);
-        }
-
-        /// <summary>Рельеф без учёта площадок под зоны.</summary>
-        public static float Raw(float x, float z)
-        {
-            float r = Mathf.Sqrt(x * x + z * z);
-            float th = Mathf.Atan2(z, x);
-            float rc = CoastRadius(th);
-            float t = r / rc;
-
-            if (t >= 1f)
+            float sum = 0f;
+            float px = x, pz = z;
+            for (int k = 0; k < 4; k++)
             {
-                float u = Smooth(0f, 0.38f, t - 1f);
-                return -SeaDepth * u;
+                sum += N2(px * freq, pz * freq, o);
+                float t = px; px = -pz; pz = t; // поворот на 90
             }
-
-            float cliff = Cliff(th);
-            float ramp = Mathf.Lerp(0.20f, 0.07f, cliff);
-            float shoreH = Mathf.Lerp(0.55f, 1.5f, cliff);
-            float s = Smooth(0f, ramp, 1f - t);
-            float inland = Mathf.Pow(Mathf.Clamp01(1f - t), 1.35f) * 2.7f;
-            float inlandMask = Smooth(0f, 0.35f, 1f - t);
-            float noise = (Fbm(x, z) - 0.5f) * 2.2f * inlandMask;
-
-            float h = s * shoreH + inland + noise;
-            if (t < 0.88f) h = Mathf.Max(h, 0.12f); // без внутренних озёр
-            return h;
+            return sum * 0.25f;
         }
 
+        // ============================================================ инициализация
         public static void Init()
         {
+            padsReady = false;
+            int s = 0, b = 0;
             for (int r = 0; r < 5; r++)
-                for (int c = 0; c < 5; c++)
-                    plateau[r * 5 + c] = Mathf.Max(0.8f, Raw((c - 2) * Cell, (r - 2) * Cell) + 0.25f);
-        }
-
-        public static float Plateau(int r, int c) { return plateau[r * 5 + c]; }
-
-        public static Vector3 ZoneCenter(int r, int c)
-        {
-            return new Vector3((c - 2) * Cell, plateau[r * 5 + c], (r - 2) * Cell);
-        }
-
-        /// <summary>
-        /// Итоговая высота: рельеф, выровненный под плитки зон. wsum - насколько точка
-        /// "занята" зонами (0 - свободная земля, 1 - под плиткой): по нему красим тропинки между зонами.
-        /// </summary>
-        public static float Final(float x, float z, out float wsum)
-        {
-            float h = Raw(x, z);
-            wsum = 0f;
-
-            int ix = Mathf.RoundToInt(x / Cell) + 2;
-            int iz = Mathf.RoundToInt(z / Cell) + 2;
-            float half = TileSize * 0.5f;
-            float hsum = 0f;
-
-            for (int dz = -1; dz <= 1; dz++)
             {
-                for (int dx = -1; dx <= 1; dx++)
+                for (int c = 0; c < 5; c++)
                 {
-                    int cx = ix + dx, cz = iz + dz;
-                    if (cx < 0 || cx > 4 || cz < 0 || cz > 4) continue;
-
-                    float ox = Mathf.Max(Mathf.Abs(x - (cx - 2) * Cell) - half, 0f);
-                    float oz = Mathf.Max(Mathf.Abs(z - (cz - 2) * Cell) - half, 0f);
-                    float od = Mathf.Sqrt(ox * ox + oz * oz);
-                    float target = plateau[cz * 5 + cx] - 0.14f;
-
-                    if (od <= 0f)
+                    int idx = r * 5 + c;
+                    Vector2 p = new Vector2((c - 2) * Cell, (r - 2) * Cell);
+                    if (Types[r, c] == ZoneType.Tactical)
                     {
-                        wsum = 1f;
-                        return target; // под плиткой - строго высота площадки
+                        zoneSite[idx] = -1;
+                        Vector2 outDir = p.normalized;
+                        Vector2 perp = new Vector2(outDir.y, -outDir.x);
+                        BridgeInfo bi = new BridgeInfo();
+                        bi.zone = idx;
+                        bi.J = p;
+                        bi.L = p + perp * 0.65f * Cell;
+                        bi.R = p - perp * 0.65f * Cell;
+                        bi.A = p - outDir * 0.85f * Cell;
+                        Bridges[b++] = bi;
+                        continue;
                     }
-
-                    float w = 1f - Smooth(0f, 0.9f, od);
-                    if (dx == 0 && dz == 0) w *= 3f;
-                    if (w <= 0f) continue;
-                    wsum += w;
-                    hsum += w * target;
+                    SitePos[s] = p;
+                    SiteZone[s] = idx;
+                    siteIsBase[s] = Types[r, c] == ZoneType.Base;
+                    zoneSite[idx] = s;
+                    s++;
                 }
             }
 
-            if (wsum > 0f)
+            // высоты площадок под башни баз и центр считаем по "чистому" рельефу
+            for (int i = 0; i < SiteCount; i++)
+                if (siteIsBase[i]) basePad[i] = HeightAt(SitePos[i].x, SitePos[i].y);
+            centerPad = HeightAt(0f, 0f);
+            padsReady = true;
+        }
+
+        public static bool HasSite(int zone) { return zoneSite[zone] >= 0; }
+        public static int SiteIndex(int zone) { return zoneSite[zone]; }
+        public static Vector2 SiteOfZone(int zone) { return SitePos[zoneSite[zone]]; }
+
+        public static int BridgeIndexOfZone(int zone)
+        {
+            for (int i = 0; i < 4; i++) if (Bridges[i].zone == zone) return i;
+            return -1;
+        }
+
+        public static Vector3 ZoneAnchor(int zone)
+        {
+            if (zoneSite[zone] >= 0)
             {
-                float blend = Mathf.Min(1f, wsum);
-                h = Mathf.Lerp(h, hsum / wsum, blend);
-                wsum = blend;
+                Vector2 p = SitePos[zoneSite[zone]];
+                return new Vector3(p.x, HeightAt(p.x, p.y), p.y);
+            }
+            int bi = BridgeIndexOfZone(zone);
+            if (bi >= 0) return new Vector3(Bridges[bi].J.x, BridgeDeckY, Bridges[bi].J.y);
+            return Vector3.zero;
+        }
+
+        // ============================================================ береговая линия
+        static float SdRoundBox(float x, float z, float hx, float hz, float r)
+        {
+            float qx = Mathf.Abs(x) - (hx - r), qz = Mathf.Abs(z) - (hz - r);
+            float ox = Mathf.Max(qx, 0f), oz = Mathf.Max(qz, 0f);
+            return Mathf.Sqrt(ox * ox + oz * oz) + Mathf.Min(Mathf.Max(qx, qz), 0f) - r;
+        }
+
+        static float SdSeg(float px, float pz, float ax, float az, float bx, float bz)
+        {
+            float pax = px - ax, paz = pz - az, bax = bx - ax, baz = bz - az;
+            float h = Mathf.Clamp01((pax * bax + paz * baz) / (bax * bax + baz * baz));
+            float dx = pax - bax * h, dz = paz - baz * h;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>Расстояние до берега в метрах: отрицательное - суша, положительное - море.</summary>
+        public static float CoastSdf(float x, float z)
+        {
+            float u = x / Cell, v = z / Cell;
+
+            // крест в центре
+            float d = Mathf.Min(SdRoundBox(u, v, 1.5f, 0.5f, 0.2f), SdRoundBox(u, v, 0.5f, 1.5f, 0.2f));
+
+            // четыре угловые лопасти (эталон в углу (-1.5,-1.5), остальные - поворотом)
+            float px = u, pz = v;
+            for (int k = 0; k < 4; k++)
+            {
+                d = Mathf.Min(d, SdRoundBox(px + 1.5f, pz + 1.5f, 1.2f, 1.2f, 0.6f));
+                float t = px; px = -pz; pz = t;
+            }
+
+            float meters = d * Cell;
+            meters -= (SymNoise(x, z, 0.06f, 5.5f) - 0.5f) * 2f * 12f; // извилистый берег
+            return meters;
+        }
+
+        public static float CoastT(float x, float z) { return -CoastSdf(x, z); }
+
+        static float Cliff(float x, float z)
+        {
+            return Smooth(0.5f, 0.55f, SymNoise(x, z, 0.035f, 9.9f));
+        }
+
+        // ============================================================ деформированные территории
+        static void Disp0(float x, float z, out float dx, out float dz)
+        {
+            dx = (N2(x * 0.045f, z * 0.045f, 3.1f) - 0.5f) * 2f * 6f + (N2(x * 0.11f, z * 0.11f, 7.7f) - 0.5f) * 2f * 2.2f;
+            dz = (N2(x * 0.045f, z * 0.045f, 13.3f) - 0.5f) * 2f * 6f + (N2(x * 0.11f, z * 0.11f, 17.9f) - 0.5f) * 2f * 2.2f;
+        }
+
+        /// <summary>Симметричная деформация плоскости (эквивариантна повороту на 90 градусов).</summary>
+        public static void Warp(float x, float z, out float wx, out float wz)
+        {
+            float ax = 0f, az = 0f;
+            float px = x, pz = z;
+            for (int k = 0; k < 4; k++)
+            {
+                float dx, dz;
+                Disp0(px, pz, out dx, out dz);
+                float rx = dx, rz = dz;
+                for (int j = 0; j < k; j++) { float t = rx; rx = rz; rz = -t; } // обратный поворот смещения
+                ax += rx; az += rz;
+                float tt = px; px = -pz; pz = tt; // поворот точки
+            }
+            ax *= 0.25f * 1.6f;
+            az *= 0.25f * 1.6f;
+            float m = Mathf.Sqrt(ax * ax + az * az);
+            float lim = 0.36f * Cell;
+            if (m > lim) { ax *= lim / m; az *= lim / m; }
+            wx = x + ax;
+            wz = z + az;
+        }
+
+        public static void Distances(float wx, float wz, float[] d, int off)
+        {
+            for (int i = 0; i < SiteCount; i++)
+            {
+                float dx = wx - SitePos[i].x, dz = wz - SitePos[i].y;
+                d[off + i] = Mathf.Sqrt(dx * dx + dz * dz);
+            }
+        }
+
+        public static void Nearest(float[] d, int off, out int n1, out int n2, out float margin)
+        {
+            int a = -1, b = -1;
+            float da = float.MaxValue, db = float.MaxValue;
+            for (int i = 0; i < SiteCount; i++)
+            {
+                float v = d[off + i];
+                if (v < da) { b = a; db = da; a = i; da = v; }
+                else if (v < db) { b = i; db = v; }
+            }
+            n1 = a; n2 = b;
+            margin = (db - da) * 0.5f;
+        }
+
+        // ============================================================ рельеф по типам зон
+        static float ZoneOffset(int zone)
+        {
+            ZoneType t = Types[zone / 5, zone % 5];
+            if (t == ZoneType.Base) return 0.3f;
+            if (t == ZoneType.Center) return 1.3f;
+            ResourceType r = Res[zone / 5, zone % 5];
+            if (r == ResourceType.Wood) return 0.7f;
+            if (r == ResourceType.Food) return -0.15f;
+            if (r == ResourceType.Iron) return 1.5f;
+            return 0.5f;
+        }
+
+        static float ZoneRelief(int zone)
+        {
+            ZoneType t = Types[zone / 5, zone % 5];
+            if (t == ZoneType.Base) return 0.35f;
+            if (t == ZoneType.Center) return 0.7f;
+            ResourceType r = Res[zone / 5, zone % 5];
+            if (r == ResourceType.Wood) return 1.0f;
+            if (r == ResourceType.Food) return 0.3f;
+            if (r == ResourceType.Iron) return 1.5f;
+            return 0.6f;
+        }
+
+        static float LandHeight(float x, float z, float t, int s1, int s2, float margin)
+        {
+            float cliff = Cliff(x, z);
+            float ramp = Mathf.Lerp(5.0f, 2.2f, cliff);
+            float shoreH = Mathf.Lerp(0.6f, 1.6f, cliff);
+            float s = Smooth(0f, ramp, t);
+            float mask = Smooth(0f, 14f, t);
+
+            float b = 0.5f - 0.5f * Smooth(0f, 3f, margin);
+            float off = Mathf.Lerp(ZoneOffset(SiteZone[s1]), ZoneOffset(SiteZone[s2]), b);
+            float rs = Mathf.Lerp(ZoneRelief(SiteZone[s1]), ZoneRelief(SiteZone[s2]), b);
+
+            float relief = (SymNoise(x, z, 0.022f, 1.7f) - 0.5f) * 2f * 2.6f * 1.8f
+                         + (SymNoise(x, z, 0.07f, 8.3f) - 0.5f) * 2f * 1.0f * 1.8f;
+
+            float h = s * shoreH + mask * (off + relief * rs);
+            if (t > 3f) h = Mathf.Max(h, 0.15f);
+            return h;
+        }
+
+        static float ApplyPads(float x, float z, float h, float t)
+        {
+            if (!padsReady) return h;
+
+            for (int i = 0; i < SiteCount; i++)
+            {
+                if (!siteIsBase[i]) continue;
+                float dx = x - SitePos[i].x, dz = z - SitePos[i].y;
+                float d = Mathf.Sqrt(dx * dx + dz * dz);
+                if (d < 10f) h = Mathf.Lerp(h, basePad[i], 1f - Smooth(5f, 10f, d));
+            }
+
+            float dc = Mathf.Sqrt(x * x + z * z);
+            if (dc < 13f) h = Mathf.Lerp(h, centerPad, 1f - Smooth(7f, 13f, dc));
+
+            float reach = BridgeWidth * 1.6f;
+            for (int k = 0; k < 4; k++)
+            {
+                BridgeInfo b = Bridges[k];
+                float d1 = SdSeg(x, z, b.L.x, b.L.y, b.R.x, b.R.y);
+                float d2 = SdSeg(x, z, b.J.x, b.J.y, b.A.x, b.A.y);
+                float d = Mathf.Min(d1, d2);
+                if (d < reach)
+                {
+                    float w = (1f - Smooth(BridgeWidth * 0.55f, reach, d)) * Smooth(0.5f, 4f, t);
+                    h = Mathf.Lerp(h, BridgeDeckY - 0.18f, w);
+                }
             }
             return h;
+        }
+
+        // ============================================================ главный расчёт
+        /// <summary>Высота + данные территории. dist (если не null) получает расстояния до 21 центра в деформированном пространстве.</summary>
+        public static float Eval(float x, float z, float[] dist, int off,
+            out float t, out int s1, out int s2, out float margin)
+        {
+            t = -CoastSdf(x, z);
+
+            float wx, wz;
+            Warp(x, z, out wx, out wz);
+            float[] dd = dist;
+            int o = off;
+            if (dd == null) { dd = tmpDist; o = 0; }
+            Distances(wx, wz, dd, o);
+            Nearest(dd, o, out s1, out s2, out margin);
+
+            if (t <= 0f) return -SeaDepth * Smooth(0f, 14f, -t);
+
+            float h = LandHeight(x, z, t, s1, s2, margin);
+            return ApplyPads(x, z, h, t);
+        }
+
+        public static float HeightAt(float x, float z)
+        {
+            float t, m; int s1, s2;
+            return Eval(x, z, null, 0, out t, out s1, out s2, out m);
+        }
+
+        public static float Probe(float x, float z, out float t, out int zone)
+        {
+            float m; int s1, s2;
+            float h = Eval(x, z, null, 0, out t, out s1, out s2, out m);
+            zone = SiteZone[s1];
+            return h;
+        }
+
+        /// <summary>Быстрая высота только для моря (суша = 1) - для карты глубины океана.</summary>
+        public static float SeaFast(float x, float z)
+        {
+            float t = -CoastSdf(x, z);
+            return t <= 0f ? -SeaDepth * Smooth(0f, 14f, -t) : 1f;
+        }
+
+        public static float BridgeDistance(float x, float z)
+        {
+            float best = float.MaxValue;
+            for (int k = 0; k < 4; k++)
+            {
+                BridgeInfo b = Bridges[k];
+                best = Mathf.Min(best, SdSeg(x, z, b.L.x, b.L.y, b.R.x, b.R.y));
+                best = Mathf.Min(best, SdSeg(x, z, b.J.x, b.J.y, b.A.x, b.A.y));
+            }
+            return best;
         }
     }
 }
