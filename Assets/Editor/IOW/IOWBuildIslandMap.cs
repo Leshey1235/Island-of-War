@@ -282,7 +282,7 @@ namespace IslandOfWar.EditorTools
             if (t == ZoneType.Center) return IOWIslandProps.Col("#cdb55a");
             ResourceType r = IOWIslandShape.Res[zone / 5, zone % 5];
             if (r == ResourceType.Wood) return IOWIslandProps.Col("#3f8238");
-            if (r == ResourceType.Food) return IOWIslandProps.Col("#acbc4c");
+            if (r == ResourceType.Food) return IOWIslandProps.Col("#bdb64a");
             if (r == ResourceType.Iron) return IOWIslandProps.Col("#7f8c78");
             return IOWIslandProps.Col("#5a9a40");
         }

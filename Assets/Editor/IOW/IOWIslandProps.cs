@@ -121,14 +121,84 @@ namespace IslandOfWar.EditorTools
                 Col("#26303a"), Col("#3a4856"));
         }
 
-        static void AddWheat(IOWMeshBuilder mb, Vector3 p, float s, System.Random rng, Color bottom, Color top)
+        /// <summary>Один колос: тонкий стебель-лента + колос из двух зернистых сегментов с остью.</summary>
+        static void AddWheatEar(IOWMeshBuilder mb, Vector3 p, float s, Vector2 lean, System.Random rng)
         {
-            for (int k = 0; k < 3; k++)
+            float h = Rnd(rng, 0.78f, 1.0f) * s;
+            float k = 0.9f + 0.2f * Rnd(rng);
+
+            Vector3 baseP = p - Vector3.up * 0.06f * s;
+            Vector3 top = p + new Vector3(lean.x, 0f, lean.y) * 0.35f * s + Vector3.up * h;
+
+            // стебель - двусторонняя лента
+            float phi = Rnd(rng) * Mathf.PI;
+            Vector3 w = new Vector3(Mathf.Cos(phi), 0f, Mathf.Sin(phi)) * 0.028f * s;
+            Color stB = Mul(Col("#58802a"), k), stT = Mul(Col("#b9b342"), k);
+            mb.TriBoth(baseP - w, baseP + w, top + w * 0.6f, stB, stB, stT);
+            mb.TriBoth(baseP - w, top + w * 0.6f, top - w * 0.6f, stB, stT, stT);
+
+            // колос: два сегмента + ость
+            Vector3 dir = (new Vector3(lean.x, 0f, lean.y) * 0.55f + Vector3.up).normalized;
+            float segLen = 0.2f * s;
+            Vector3 p0 = top - dir * 0.02f * s;
+            Vector3 p1 = p0 + dir * segLen;
+            Vector3 p2 = p1 + dir * segLen;
+            Vector3 p3 = p2 + dir * 0.17f * s;
+
+            Color gold1 = Mul(Col("#cf9d27"), k), gold2 = Mul(Col("#e8bd42"), k);
+            Color gold3 = Mul(Col("#f3d676"), k), pale = Mul(Col("#fbeab0"), k);
+            float tw = Rnd(rng) * 90f;
+            mb.Tube4(p0, p1, 0.055f * s, 0.075f * s, gold1, gold2, tw);
+            mb.Tube4(p1, p2, 0.075f * s, 0.05f * s, gold2, gold3, tw + 45f);
+            mb.Tube4(p2, p3, 0.05f * s, 0f, gold3, pale, tw);
+        }
+
+        /// <summary>Густое поле рядами: в каждой точке пучок из трёх колосьев.</summary>
+        static void AddWheatField(IOWMeshBuilder mb, int zone, System.Random rng, float density, List<Vector3> avoid)
+        {
+            Vector2 c = IOWIslandShape.SiteOfZone(zone);
+            float ext = IOWIslandShape.Cell * 1.1f;
+            float ang = Rnd(rng) * Mathf.PI;
+            Vector2 rowDir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+            Vector2 colDir = new Vector2(-rowDir.y, rowDir.x);
+
+            float k = 1f / Mathf.Sqrt(Mathf.Max(0.2f, density));
+            float rowStep = 1.0f * k, alongStep = 0.7f * k;
+            Vector2 wind = new Vector2(0.55f, 0.35f);
+            float scale = 1.35f;
+
+            for (float a = -ext; a <= ext; a += rowStep)
             {
-                Vector3 o = new Vector3(Rnd(rng, -0.1f, 0.1f), -0.04f, Rnd(rng, -0.1f, 0.1f)) * s;
-                float h = 0.45f * s * Rnd(rng, 0.85f, 1.15f);
-                Vector3 shift = new Vector3(Rnd(rng, -0.05f, 0.05f), 0f, Rnd(rng, -0.05f, 0.05f)) * s;
-                mb.Frustum(p + o, 0.04f * s, 0.025f * s, h, shift, Rnd(rng) * 90f, bottom, top);
+                for (float b = -ext; b <= ext; b += alongStep)
+                {
+                    float x = c.x + rowDir.x * b + colDir.x * (a + Rnd(rng, -0.08f, 0.08f)) + Rnd(rng, -0.1f, 0.1f);
+                    float z = c.y + rowDir.y * b + colDir.y * (a + Rnd(rng, -0.08f, 0.08f)) + Rnd(rng, -0.1f, 0.1f);
+
+                    float t; int zn;
+                    float h = IOWIslandShape.Probe(x, z, out t, out zn);
+                    if (zn != zone || t < 3f || h < 0.35f) continue;
+                    if (IOWIslandShape.BridgeDistance(x, z) < 5f) continue;
+
+                    float h1 = IOWIslandShape.HeightAt(x + 0.9f, z), h2 = IOWIslandShape.HeightAt(x, z + 0.9f);
+                    if (Mathf.Abs(h1 - h) + Mathf.Abs(h2 - h) > 0.6f) continue;
+
+                    bool blocked = false;
+                    for (int i = 0; i < avoid.Count; i++)
+                    {
+                        float dx = avoid[i].x - x, dz = avoid[i].z - z;
+                        if (dx * dx + dz * dz < 1.5f * 1.5f) { blocked = true; break; }
+                    }
+                    if (blocked) continue;
+
+                    for (int e = 0; e < 3; e++)
+                    {
+                        float ea = Rnd(rng) * Mathf.PI * 2f;
+                        float er = Rnd(rng, 0.05f, 0.3f);
+                        Vector3 ep = new Vector3(x + Mathf.Cos(ea) * er, h, z + Mathf.Sin(ea) * er);
+                        Vector2 lean = wind + new Vector2(Rnd(rng, -0.25f, 0.25f), Rnd(rng, -0.25f, 0.25f));
+                        AddWheatEar(mb, ep, scale, lean, rng);
+                    }
+                }
             }
         }
 
@@ -281,11 +351,10 @@ namespace IslandOfWar.EditorTools
                 }
                 case ResourceType.Food:
                 {
-                    Color stalkB = Col("#7c9a36"), stalkT = Col("#e2c44c");
-                    List<Vector3> pts = ScatterZone(zone, rng, Mathf.RoundToInt(110 * density), 1.35f, 0.55f, 3f, 3500);
-                    for (int i = 0; i < pts.Count; i++) AddWheat(mb, pts[i], 1.7f, rng, stalkB, stalkT);
+                    // сначала тюки сена (поле обходит их стороной), затем плотное поле рядами
                     List<Vector3> bales = ScatterZone(zone, rng, 5, 4.5f, 0.5f, 4f, 600);
                     for (int i = 0; i < bales.Count; i++) AddHayBale(mb, bales[i], 2f, Rnd(rng) * 180f);
+                    AddWheatField(mb, zone, rng, density, bales);
                     break;
                 }
                 case ResourceType.Iron:

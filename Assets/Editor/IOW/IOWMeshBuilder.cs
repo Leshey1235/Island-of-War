@@ -102,6 +102,31 @@ namespace IslandOfWar.EditorTools
             }
         }
 
+        /// <summary>Четырёхгранная трубка от a до b (колосья, шипы). rb = 0 даёт острие.</summary>
+        public void Tube4(Vector3 a, Vector3 b, float ra, float rb, Color ca, Color cb, float twistDeg)
+        {
+            Vector3 axis = b - a;
+            if (axis.sqrMagnitude < 1e-10f) return;
+            Vector3 ax = axis.normalized;
+            Vector3 side = Vector3.Cross(ax, Mathf.Abs(ax.y) < 0.95f ? Vector3.up : Vector3.right).normalized;
+            Vector3 up2 = Vector3.Cross(ax, side);
+            Quaternion q = Quaternion.AngleAxis(twistDeg, ax);
+            side = q * side;
+            up2 = q * up2;
+
+            Vector3[] d =
+            {
+                (side + up2) * 0.7071f, (-side + up2) * 0.7071f,
+                (-side - up2) * 0.7071f, (side - up2) * 0.7071f
+            };
+            Vector3 inside = (a + b) * 0.5f;
+            for (int i = 0; i < 4; i++)
+            {
+                int i2 = (i + 1) % 4;
+                QuadOut(a + d[i] * ra, a + d[i2] * ra, b + d[i2] * rb, b + d[i] * rb, ca, ca, cb, cb, inside);
+            }
+        }
+
         /// <summary>Цилиндр/конус. rTop = 0 даёт конус.</summary>
         public void Cylinder(Vector3 baseCenter, float rBase, float rTop, float height, int seg, float yawDeg,
             Color bottomCol, Color topCol, bool capTop, bool capBottom)
