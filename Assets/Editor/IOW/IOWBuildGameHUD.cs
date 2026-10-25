@@ -13,7 +13,8 @@ namespace IslandOfWar.EditorTools
     {
         const string CanvasName = "HUD Canvas (IOW)";
         const float Margin = 16f;
-        const float ChatW = 250f;
+        const float ChatW = 300f;
+        const float ChatH = 300f;
         const float BarH = 52f;
 
         static readonly Color WoodColor = new Color(0.82f, 0.63f, 0.32f);
@@ -44,9 +45,10 @@ namespace IslandOfWar.EditorTools
 
             var t = go.transform;
             BuildTopBar(t, ui);
-            BuildLeftColumn(t, ui);
+            BuildChatPanel(t, ui);
             BuildZonePanel(t, ui);
-            BuildHint(t);
+            BuildCommandBar(t, ui);
+            BuildControlsPanel(t, ui);
             BuildSpectateBanner(t, ui);
             BuildMenu(t, ui);
 
@@ -141,7 +143,7 @@ namespace IslandOfWar.EditorTools
         static void BuildTopBar(Transform canvas, UIManager ui)
         {
             var bar = MakeRect(canvas, "TopBar");
-            TopStrip(bar, Margin + ChatW + Margin, Margin, Margin, BarH);
+            TopStrip(bar, Margin, Margin, Margin, BarH);
             HBox(bar, 12f, null, TextAnchor.MiddleLeft, true);
 
             ui.ironText = Chip(bar, "IronChip", "Iron", IronColor, 112f);
@@ -184,30 +186,16 @@ namespace IslandOfWar.EditorTools
             ui.menuButton = btn;
         }
 
-        // ============================================================ left column
-        // Чат сверху (занимает всё свободное место), найм/обучение рабочих снизу -
-        // так столбец слева используется полностью, а карта острова не загорожена
-        // плавающей панелью снизу по центру.
-        static void BuildLeftColumn(Transform canvas, UIManager ui)
-        {
-            var column = MakeRect(canvas, "LeftColumn");
-            column.anchorMin = new Vector2(0f, 0f);
-            column.anchorMax = new Vector2(0f, 1f);
-            column.pivot = new Vector2(0f, 0.5f);
-            column.offsetMin = new Vector2(R(Margin), R(Margin));
-            column.offsetMax = new Vector2(R(Margin + ChatW), -R(Margin));
-            VBox(column, Margin, null, TextAnchor.UpperLeft, true);
-
-            BuildChatCard(column, ui);
-            BuildColonyCard(column, ui);
-        }
-
         // ================================================================== chat
-        static void BuildChatCard(Transform parent, UIManager ui)
+        // Чат слева под верхней панелью: фиксированный размер, непрозрачный фон.
+        static void BuildChatPanel(Transform canvas, UIManager ui)
         {
-            var panel = MakeImage(parent, "ChatPanel", cCard.A(0.9f), true);
+            var panel = MakeImage(canvas, "ChatPanel", cCard.A(0.96f), true);
             var rt = panel.rectTransform;
-            Sz(panel, flexH: 1f); // забирает всё место, оставшееся после панели найма
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.sizeDelta = new Vector2(R(ChatW), R(ChatH));
+            rt.anchoredPosition = new Vector2(R(Margin), -R(Margin + BarH + 12f));
             VBox(panel, 0f, null, TextAnchor.UpperLeft);
 
             var head = MakeRect(panel.transform, "Header");
@@ -380,32 +368,49 @@ namespace IslandOfWar.EditorTools
             FramePanel(rt);
         }
 
-        // ============================================================ действия с рабочими
-        static void BuildColonyCard(Transform parent, UIManager ui)
+        // ============================================================ командная панель
+        // Снизу по центру: сколько рабочих свободны / в пути / учатся + найм и обучение.
+        static void BuildCommandBar(Transform canvas, UIManager ui)
         {
-            var card = MakeImage(parent, "ColonyPanel", cCard.A(0.94f), true);
-            var rt = card.rectTransform;
-            VBox(card, 8f, Pad(14f), TextAnchor.UpperLeft);
-            var fit = card.gameObject.AddComponent<ContentSizeFitter>();
+            var bar = MakeImage(canvas, "CommandBar", cCard.A(0.96f), true);
+            var rt = bar.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, R(Margin));
+            HBox(bar, 10f, PadXY(12f, 10f), TextAnchor.MiddleCenter, true);
+            var fit = bar.gameObject.AddComponent<ContentSizeFitter>();
+            fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            ui.colonyStatusText = MakeText(card.transform, "Status", "Idle 0   ·   Moving 0   ·   Training 0", 11f, cMuted)
-                .Track(0.15f).Upper().Align(TextAlignmentOptions.Center);
+            ui.idleText = PopStat(bar.transform, "Idle", cText);
+            ui.movingText = PopStat(bar.transform, "Moving", cGold);
+            ui.trainingText = PopStat(bar.transform, "Training", cRed);
 
-            var row = MakeRect(card.transform, "Buttons");
-            HBox(row, 10f, null, TextAnchor.MiddleCenter, true);
-            ui.hireButton = ActionButton(row, "HireButton", "Hire worker",
-                GamePlayer.HireWoodCost + " wood + " + GamePlayer.HireFoodCost + " food");
-            ui.trainButton = ActionButton(row, "TrainButton", "Train warrior",
-                GamePlayer.TrainIronCost + " iron  ·  " + (int)GamePlayer.OrderSeconds + "s");
+            var div = MakeImage(bar.transform, "Divider", cLine);
+            Sz(div, w: 1f, h: 36f);
+
+            ui.hireButton = ActionButton(bar.transform, "HireButton", "Hire worker",
+                GamePlayer.HireWoodCost + " wood + " + GamePlayer.HireFoodCost + " food", 168f);
+            ui.trainButton = ActionButton(bar.transform, "TrainButton", "Train warrior",
+                GamePlayer.TrainIronCost + " iron  ·  " + (int)GamePlayer.OrderSeconds + "s", 168f);
 
             FramePanel(rt);
         }
 
-        static Button ActionButton(Transform parent, string name, string title, string cost)
+        static TextMeshProUGUI PopStat(Transform parent, string label, Color valueColor)
+        {
+            var box = MakeRect(parent, label + "Stat");
+            VBox(box, 2f, PadXY(4f, 0f), TextAnchor.MiddleCenter);
+            Sz(box, w: 70f);
+            MakeText(box, "Label", label, 10f, cMuted).Track(0.15f).Upper().Align(TextAlignmentOptions.Center);
+            return MakeText(box, "Value", "0", 20f, valueColor, IOWUIKit.Display).Align(TextAlignmentOptions.Center);
+        }
+
+        static Button ActionButton(Transform parent, string name, string title, string cost, float width = 0f)
         {
             var bg = MakeImage(parent, name, Color.clear, true);
-            Sz(bg, w: 0f, h: 50f, flexW: 1f);
+            if (width > 0f) Sz(bg, w: width, h: 52f);
+            else Sz(bg, w: 0f, h: 50f, flexW: 1f);
             VBox(bg, 2f, PadXY(8f, 6f), TextAnchor.MiddleCenter);
             var lines = AddBorder(bg.rectTransform, cGold.A(0.45f));
             var t1 = MakeText(bg.transform, "Title", title, 12f, cGold).Bold().Track(0.1f).Upper()
@@ -469,16 +474,67 @@ namespace IslandOfWar.EditorTools
             plus = StepButton(row, "Plus", true);
         }
 
-        static void BuildHint(Transform canvas)
+        // ============================================================ подсказки по управлению
+        static void BuildControlsPanel(Transform canvas, UIManager ui)
         {
-            var hint = MakeText(canvas, "Hint",
-                "LMB: SELECT ZONE   ·   RMB DRAG: PAN   ·   WHEEL: ZOOM   ·   SPACE: MY BASE   ·   TAB: NEXT COMMANDER   ·   ENTER: CHAT",
-                10f, cDim).Track(0.15f).Align(TextAlignmentOptions.Center);
-            var rt = hint.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
-            rt.pivot = new Vector2(0.5f, 0f);
-            rt.sizeDelta = new Vector2(R(900f), R(16f));
-            rt.anchoredPosition = new Vector2(R((Margin + ChatW) / 2f), R(10f));
+            // кнопка "?" - снизу слева
+            var btnBg = MakeImage(canvas, "ControlsButton", cCard.A(0.96f), true);
+            var brt = btnBg.rectTransform;
+            brt.anchorMin = brt.anchorMax = Vector2.zero;
+            brt.pivot = Vector2.zero;
+            brt.sizeDelta = new Vector2(R(36f), R(36f));
+            brt.anchoredPosition = new Vector2(R(Margin), R(Margin));
+            var lines = AddBorder(brt, cLine);
+            var q = MakeText(btnBg.transform, "Q", "?", 16f, cMuted, IOWUIKit.Display).Align(TextAlignmentOptions.Center);
+            Stretch(q.rectTransform);
+            var btn = btnBg.gameObject.AddComponent<Button>();
+            NoNav(btn);
+            btn.targetGraphic = btnBg;
+            var h = btnBg.gameObject.AddComponent<IOWHover>();
+            h.Configure(btnBg, cCard.A(0.96f), cCard.A(0.96f), cCard, cCard.A(0.96f),
+                lines, cLine, cGold, cLine, new Graphic[] { q }, cMuted, cGold, cMuted);
+            ui.controlsButton = btn;
+
+            // карточка управления - над кнопкой
+            var card = MakeImage(canvas, "ControlsPanel", cCard.A(0.96f), true);
+            var rt = card.rectTransform;
+            rt.anchorMin = rt.anchorMax = Vector2.zero;
+            rt.pivot = Vector2.zero;
+            rt.sizeDelta = new Vector2(R(270f), 0f);
+            rt.anchoredPosition = new Vector2(R(Margin), R(Margin + 36f + 8f));
+            VBox(card, 8f, Pad(14f), TextAnchor.UpperLeft);
+            var fit = card.gameObject.AddComponent<ContentSizeFitter>();
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var head = MakeRect(card.transform, "Header");
+            HBox(head, 8f, null, TextAnchor.MiddleLeft);
+            var title = MakeText(head, "Title", "Controls", 13f, cGold, IOWUIKit.Display).Track(0.15f).Upper();
+            Sz(title, flexW: 1f);
+            MakeText(head, "Hint", "H  hide", 10f, cDim).Track(0.15f).Upper();
+            MakeDivider(card.transform);
+
+            KeyRow(card.transform, "LMB", "Select zone");
+            KeyRow(card.transform, "RMB drag", "Move camera");
+            KeyRow(card.transform, "Wheel", "Zoom");
+            KeyRow(card.transform, "Space", "Go to my base");
+            KeyRow(card.transform, "Tab", "Next commander");
+            KeyRow(card.transform, "Enter", "Open chat");
+
+            FramePanel(rt);
+            ui.controlsPanel = card.gameObject;
+        }
+
+        static void KeyRow(Transform parent, string key, string desc)
+        {
+            var row = MakeRect(parent, "Key_" + key);
+            HBox(row, 10f, null, TextAnchor.MiddleLeft);
+            var chip = MakeImage(row, "Key", cBg);
+            Sz(chip, w: 84f, h: 24f);
+            HBox(chip, 0f, null, TextAnchor.MiddleCenter);
+            AddBorder(chip.rectTransform, cGold.A(0.5f));
+            MakeText(chip.transform, "Text", key, 10f, cGold).Bold().Track(0.1f).Upper().Align(TextAlignmentOptions.Center);
+            var d = MakeText(row, "Desc", desc, 12f, cText).Track(0.03f);
+            Sz(d, flexW: 1f);
         }
 
         static void BuildSpectateBanner(Transform canvas, UIManager ui)
@@ -487,7 +543,7 @@ namespace IslandOfWar.EditorTools
             var rt = b.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(R((Margin + ChatW) / 2f), -R(Margin + BarH + 10f));
+            rt.anchoredPosition = new Vector2(0f, -R(Margin + BarH + 10f));
             HBox(b, 0f, PadXY(18f, 9f), TextAnchor.MiddleCenter);
             var fit = b.gameObject.AddComponent<ContentSizeFitter>();
             fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;

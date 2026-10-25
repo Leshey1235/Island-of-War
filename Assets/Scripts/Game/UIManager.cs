@@ -39,9 +39,15 @@ public class UIManager : MonoBehaviour
     public TMP_InputField chatInput;
 
     [Header("Действия с рабочими")]
-    public TMP_Text colonyStatusText;
+    public TMP_Text idleText;
+    public TMP_Text movingText;
+    public TMP_Text trainingText;
     public Button hireButton;
     public Button trainButton;
+
+    [Header("Подсказки по управлению")]
+    public GameObject controlsPanel;
+    public Button controlsButton;
 
     [Header("Информация о зоне")]
     public GameObject zonePanel;
@@ -223,6 +229,9 @@ public class UIManager : MonoBehaviour
 
         chatInput.onSubmit.AddListener(SubmitChat);
 
+        // подсказки по управлению: кнопка "?" и клавиша H
+        controlsButton.onClick.AddListener(ToggleControls);
+
         // рабочие: нанять / превратить в воина
         hireButton.onClick.AddListener(() =>
         {
@@ -349,6 +358,8 @@ public class UIManager : MonoBehaviour
 
         if (!typing && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
             chatInput.ActivateInputField();
+
+        if (!typing && kb.hKey.wasPressedThisFrame) ToggleControls();
     }
 
     // =========================================================== меню / окна
@@ -367,6 +378,8 @@ public class UIManager : MonoBehaviour
     }
 
     private void CloseMenu() { menuPanel.SetActive(false); }
+
+    private void ToggleControls() { controlsPanel.SetActive(!controlsPanel.activeSelf); }
 
     private void ShowModal(GameObject panel)
     {
@@ -409,8 +422,9 @@ public class UIManager : MonoBehaviour
         workersText.text = p.TotalWorkers.ToString();
 
         // панель действий с рабочими
-        colonyStatusText.text = "Idle " + p.IdleWorkers + "   ·   Moving " + p.TransitWorkers +
-                                "   ·   Training " + p.TrainingWorkers;
+        idleText.text = p.IdleWorkers.ToString();
+        movingText.text = p.TransitWorkers.ToString();
+        trainingText.text = p.TrainingWorkers.ToString();
         hireButton.interactable = !p.IsDefeated &&
                                   p.Wood >= GamePlayer.HireWoodCost && p.Food >= GamePlayer.HireFoodCost;
         trainButton.interactable = !p.IsDefeated && p.Iron >= GamePlayer.TrainIronCost &&
