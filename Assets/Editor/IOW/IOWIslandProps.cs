@@ -176,11 +176,11 @@ namespace IslandOfWar.EditorTools
 
                     float t; int zn;
                     float h = IOWIslandShape.Probe(x, z, out t, out zn);
-                    if (zn != zone || t < 3f || h < 0.35f) continue;
+                    if (zn != zone || t < 2.5f || h < 0.35f) continue;
                     if (IOWIslandShape.BridgeDistance(x, z) < 5f) continue;
 
                     float h1 = IOWIslandShape.HeightAt(x + 0.9f, z), h2 = IOWIslandShape.HeightAt(x, z + 0.9f);
-                    if (Mathf.Abs(h1 - h) + Mathf.Abs(h2 - h) > 0.6f) continue;
+                    if (Mathf.Abs(h1 - h) + Mathf.Abs(h2 - h) > 0.9f) continue;
 
                     bool blocked = false;
                     for (int i = 0; i < avoid.Count; i++)
@@ -342,7 +342,7 @@ namespace IslandOfWar.EditorTools
             {
                 case ResourceType.Wood:
                 {
-                    List<Vector3> pts = ScatterZone(zone, rng, Mathf.RoundToInt(30 * density), 2.7f, 1.0f, 3f, 1800);
+                    List<Vector3> pts = ScatterZone(zone, rng, Mathf.RoundToInt(40 * density), 2.4f, 1.1f, 2.5f, 2600);
                     for (int i = 0; i < pts.Count; i++)
                         AddConifer(mb, pts[i], Rnd(rng, 1.4f, 2.4f), rng);
                     List<Vector3> logs = ScatterZone(zone, rng, 3, 5f, 0.6f, 4f, 400);

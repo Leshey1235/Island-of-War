@@ -253,13 +253,13 @@ namespace IslandOfWar.EditorTools
         static float ZoneOffset(int zone)
         {
             ZoneType t = Types[zone / 5, zone % 5];
-            if (t == ZoneType.Base) return 0.3f;
-            if (t == ZoneType.Center) return 1.3f;
+            if (t == ZoneType.Base) return 0.9f;
+            if (t == ZoneType.Center) return 1.8f;
             ResourceType r = Res[zone / 5, zone % 5];
-            if (r == ResourceType.Wood) return 0.7f;
-            if (r == ResourceType.Food) return -0.15f;
-            if (r == ResourceType.Iron) return 1.5f;
-            return 0.5f;
+            if (r == ResourceType.Wood) return 1.3f;
+            if (r == ResourceType.Food) return 0.8f;
+            if (r == ResourceType.Iron) return 2.1f;
+            return 1.0f;
         }
 
         static float ZoneRelief(int zone)
@@ -290,7 +290,10 @@ namespace IslandOfWar.EditorTools
                          + (SymNoise(x, z, 0.07f, 8.3f) - 0.5f) * 2f * 1.0f * 1.8f;
 
             float h = s * shoreH + mask * (off + relief * rs);
-            if (t > 3f) h = Mathf.Max(h, 0.15f);
+
+            // внутренняя суша не проваливается до уровня пляжа: ниже этого "пола" только у самой воды
+            float floorH = Smooth(0.5f, 8f, t) * 1.0f;
+            h = Mathf.Max(h, floorH);
             return h;
         }
 

@@ -676,14 +676,10 @@ MonoBehaviour:
   m_Script: {fileID: 617967975}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::IslandOfWar.UI.IOWInputStyle
-  input: {fileID: 24100937}
-  lines:
-  - {fileID: 170603159}
-  - {fileID: 1370392121}
-  - {fileID: 886481491}
-  - {fileID: 1820118781}
-  normal: {r: 0.11764706, g: 0.16470589, b: 0.21960784, a: 1}
-  focus: {r: 0.78431374, g: 0.65882355, b: 0.29411766, a: 1}
+  input: {fileID: 0}
+  lines: []
+  normal: {r: 0, g: 0, b: 0, a: 0}
+  focus: {r: 0, g: 0, b: 0, a: 0}
   useFocus: 1
 --- !u!114 &24100934
 MonoBehaviour:
@@ -15599,15 +15595,11 @@ MonoBehaviour:
   m_Script: {fileID: 617967975}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::IslandOfWar.UI.IOWInputStyle
-  input: {fileID: 559898291}
-  lines:
-  - {fileID: 484515489}
-  - {fileID: 172951225}
-  - {fileID: 390027135}
-  - {fileID: 1748440606}
-  normal: {r: 0.11764706, g: 0.16470589, b: 0.21960784, a: 1}
-  focus: {r: 0.78431374, g: 0.65882355, b: 0.29411766, a: 1}
-  useFocus: 0
+  input: {fileID: 0}
+  lines: []
+  normal: {r: 0, g: 0, b: 0, a: 0}
+  focus: {r: 0, g: 0, b: 0, a: 0}
+  useFocus: 1
 --- !u!114 &559898288
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -52490,8 +52482,8 @@ MonoBehaviour:
   m_Script: {fileID: 2106043331}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::IslandOfWar.UI.IOWToggleVisual
-  toggle: {fileID: 1711970619}
-  checkRoot: {fileID: 194165837}
+  toggle: {fileID: 0}
+  checkRoot: {fileID: 0}
 --- !u!114 &1711970616
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -306,7 +306,7 @@ namespace IslandOfWar.EditorTools
             Color grass = Color.Lerp(g1, g2, n1);
             grass = Color.Lerp(grass, hi, IOWIslandShape.Smooth(2.6f, 4.2f, h) * 0.7f);
 
-            float beach = 1f - IOWIslandShape.Smooth(0.32f, 0.75f, h);
+            float beach = (1f - IOWIslandShape.Smooth(2f, 6.5f, t)) * (1f - IOWIslandShape.Smooth(0.5f, 1.2f, h));
             Color sand = Color.Lerp(sandW, sandL, IOWIslandShape.Smooth(0f, 0.3f, h));
             Color col = Color.Lerp(grass, sand, beach);
 
