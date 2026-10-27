@@ -16296,7 +16296,6 @@ GameObject:
   - component: {fileID: 442571849}
   - component: {fileID: 442571848}
   - component: {fileID: 442571851}
-  - component: {fileID: 442571847}
   m_Layer: 5
   m_Name: FullscreenToggle
   m_TagString: Untagged
@@ -16325,20 +16324,6 @@ RectTransform:
   m_AnchoredPosition: {x: 694.5, y: -13.5}
   m_SizeDelta: {x: 27, y: 27}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!114 &442571847
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 442571845}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 1242726193}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::IslandOfWar.UI.IOWToggleVisual
-  toggle: {fileID: 442571851}
-  checkRoot: {fileID: 782181714}
 --- !u!114 &442571848
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -46341,21 +46326,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1241486139}
   m_CullTransparentMesh: 1
---- !u!115 &1242726193
-MonoScript:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: 
-  serializedVersion: 7
-  m_DefaultReferences: {}
-  m_Icon: {fileID: 0}
-  m_Type: 0
-  m_ExecutionOrder: 0
-  m_ClassName: IOWToggleVisual
-  m_Namespace: IslandOfWar.UI
-  m_AssemblyName: Assembly-CSharp
 --- !u!1 &1247083021
 GameObject:
   m_ObjectHideFlags: 0
@@ -58264,7 +58234,6 @@ GameObject:
   - component: {fileID: 1549748149}
   - component: {fileID: 1549748151}
   - component: {fileID: 1549748147}
-  - component: {fileID: 1549748150}
   m_Layer: 5
   m_Name: Input
   m_TagString: Untagged
@@ -58424,27 +58393,6 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
---- !u!114 &1549748150
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1549748146}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 1820406387}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::IslandOfWar.UI.IOWInputStyle
-  input: {fileID: 1549748147}
-  lines:
-  - {fileID: 1391218764}
-  - {fileID: 1799132078}
-  - {fileID: 2096429783}
-  - {fileID: 678316554}
-  normal: {r: 0.11764706, g: 0.16470589, b: 0.21960784, a: 1}
-  focus: {r: 0.78431374, g: 0.65882355, b: 0.29411766, a: 1}
-  useFocus: 1
 --- !u!114 &1549748151
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -68704,21 +68652,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1817462231}
   m_CullTransparentMesh: 1
---- !u!115 &1820406387
-MonoScript:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: 
-  serializedVersion: 7
-  m_DefaultReferences: {}
-  m_Icon: {fileID: 0}
-  m_Type: 0
-  m_ExecutionOrder: 0
-  m_ClassName: IOWInputStyle
-  m_Namespace: IslandOfWar.UI
-  m_AssemblyName: Assembly-CSharp
 --- !u!1 &1821901859
 GameObject:
   m_ObjectHideFlags: 0
