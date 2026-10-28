@@ -46,13 +46,16 @@ namespace IslandOfWar.EditorTools
         const ResourceType F = ResourceType.Food;
         const ResourceType I = ResourceType.Iron;
 
+        // Расстановка ресурсов (симметрична поворотом на 90 градусов для зон вокруг каждой базы):
+        //  - у каждого игрока рядом с базой: дерево и еда, "третья" зона (ближняя к центру) - железо;
+        //  - центр: еда посередине, дерево сверху/снизу и железо слева/справа (у каждой лопасти - по одному каждого).
         public static readonly ResourceType[,] Res =
         {
             { N, W, N, F, N },
-            { F, I, W, W, I },
-            { N, I, F, W, N },
-            { I, W, I, F, W },
-            { N, F, N, I, N },
+            { F, I, W, I, W },
+            { N, I, F, I, N },
+            { W, I, W, I, F },
+            { N, F, N, W, N },
         };
 
         public static readonly Vector2[] SitePos = new Vector2[SiteCount];
@@ -254,8 +257,13 @@ namespace IslandOfWar.EditorTools
         {
             ZoneType t = Types[zone / 5, zone % 5];
             if (t == ZoneType.Base) return 0.9f;
-            if (t == ZoneType.Center) return 1.8f;
             ResourceType r = Res[zone / 5, zone % 5];
+            if (t == ZoneType.Center)
+            {
+                if (r == ResourceType.Iron) return 2.7f;
+                if (r == ResourceType.Wood) return 1.9f;
+                return 1.5f;
+            }
             if (r == ResourceType.Wood) return 1.3f;
             if (r == ResourceType.Food) return 0.8f;
             if (r == ResourceType.Iron) return 2.1f;
@@ -266,8 +274,13 @@ namespace IslandOfWar.EditorTools
         {
             ZoneType t = Types[zone / 5, zone % 5];
             if (t == ZoneType.Base) return 0.35f;
-            if (t == ZoneType.Center) return 0.7f;
             ResourceType r = Res[zone / 5, zone % 5];
+            if (t == ZoneType.Center)
+            {
+                if (r == ResourceType.Iron) return 1.4f;
+                if (r == ResourceType.Wood) return 0.8f;
+                return 0.35f;
+            }
             if (r == ResourceType.Wood) return 1.0f;
             if (r == ResourceType.Food) return 0.3f;
             if (r == ResourceType.Iron) return 1.5f;

@@ -158,6 +158,7 @@ public class UIManager : MonoBehaviour
         GamePlayer.OnPlayersUpdated += RefreshPlayer;
         GamePlayer.OnChatMessage += AddChatMessage;
         ZoneData.OnAnyZoneUpdated += RefreshZone;
+        Loc.Changed += OnLanguageChanged;
     }
 
     private void OnDisable()
@@ -165,6 +166,16 @@ public class UIManager : MonoBehaviour
         GamePlayer.OnPlayersUpdated -= RefreshPlayer;
         GamePlayer.OnChatMessage -= AddChatMessage;
         ZoneData.OnAnyZoneUpdated -= RefreshZone;
+        Loc.Changed -= OnLanguageChanged;
+    }
+
+    /// <summary>Тексты, которые задаёт код, перерисовываем при смене языка.</summary>
+    private void OnLanguageChanged()
+    {
+        lastSecond = -1; // таймер перерисуется с новой единицей измерения
+        RefreshPlayer();
+        RefreshZone();
+        if (statsPanel != null && statsPanel.activeInHierarchy) RefreshStats();
     }
 
     private void Start()
@@ -325,18 +336,18 @@ public class UIManager : MonoBehaviour
     private static string DescribeZone(ZoneData z, int index)
     {
         if (z.Type == ZoneType.Base) return "Base";
-        string label = z.Type == ZoneType.Tactical ? "Bridge" : z.Type.ToString();
-        if (z.Resource != ResourceType.None) label += " (" + z.Resource + ")";
+        string label = Loc.T(z.Type == ZoneType.Tactical ? "Bridge" : z.Type.ToString());
+        if (z.Resource != ResourceType.None) label += " (" + Loc.T(z.Resource.ToString()) + ")";
         return label + " #" + index;
     }
 
     private static string CostString(int wood, int food, int iron)
     {
         var parts = new List<string>();
-        if (wood > 0) parts.Add(wood + " wood");
-        if (food > 0) parts.Add(food + " food");
-        if (iron > 0) parts.Add(iron + " iron");
-        return parts.Count > 0 ? string.Join(" + ", parts) : "Free";
+        if (wood > 0) parts.Add(wood + " " + Loc.T("wood"));
+        if (food > 0) parts.Add(food + " " + Loc.T("food"));
+        if (iron > 0) parts.Add(iron + " " + Loc.T("iron"));
+        return parts.Count > 0 ? string.Join(" + ", parts) : Loc.T("Free");
     }
 
     // =========================================================== клавиши
@@ -397,8 +408,8 @@ public class UIManager : MonoBehaviour
     {
         IOWCommon.FillStats(statHours, statWins, statLosses, statPercent, statMatches);
         string n = SaveManager.Instance != null && SaveManager.Instance.HasNickname()
-            ? SaveManager.Instance.PlayerData.Nickname : "Commander";
-        statSubtitle.text = "Commander: " + n;
+            ? SaveManager.Instance.PlayerData.Nickname : Loc.T("Commander");
+        statSubtitle.text = Loc.F("Commander: {0}", n);
     }
 
     public void LeaveToMenu()
@@ -452,7 +463,7 @@ public class UIManager : MonoBehaviour
         if (sec != lastSecond)
         {
             lastSecond = sec;
-            timerText.text = sec + "s";
+            timerText.text = sec + Loc.T("s");
             timerText.color = sec <= 3 ? IOWUIKit.cRed : IOWUIKit.cGold;
         }
 
@@ -561,19 +572,19 @@ public class UIManager : MonoBehaviour
         bool mine = local != null && !local.IsDefeated && !unowned && z.OwnerPlayerIndex == local.PlayerIndex;
         int idle = local != null ? local.IdleWorkers : 0;
 
-        zoneTitleText.text = z.Type == ZoneType.Tactical ? "BRIDGE" : z.Type.ToString().ToUpperInvariant() + " ZONE";
+        zoneTitleText.text = Loc.T(z.Type == ZoneType.Tactical ? "BRIDGE" : z.Type.ToString().ToUpperInvariant() + " ZONE");
         zoneAccent.color = ZoneColor(z.Type);
 
         // владелец
         GamePlayer owner = FindPlayer(z.OwnerPlayerIndex);
         if (unowned)
         {
-            zoneOwnerText.text = "Unclaimed";
+            zoneOwnerText.text = Loc.T("Unclaimed");
             zoneOwnerDot.color = IOWUIKit.cDim;
         }
         else
         {
-            zoneOwnerText.text = owner != null ? owner.Nickname : "Player " + (z.OwnerPlayerIndex + 1);
+            zoneOwnerText.text = owner != null ? owner.Nickname : Loc.F("Player {0}", z.OwnerPlayerIndex + 1);
             zoneOwnerDot.color = owner != null ? owner.PlayerColor : Color.white;
         }
 
@@ -590,9 +601,9 @@ public class UIManager : MonoBehaviour
         if (extracts)
         {
             int incoming = mine && local != null ? local.GetIncomingWorkers(zi, 0) : 0;
-            zoneExtractLabel.text = z.Resource.ToString().ToUpperInvariant();
+            zoneExtractLabel.text = Loc.T(z.Resource.ToString().ToUpperInvariant());
             zoneExtractText.text = z.CurrentWorkers + " / " + z.MaxWorkers +
-                                   (incoming > 0 ? "   +" + incoming + " on the way" : "");
+                                   (incoming > 0 ? "   +" + incoming + " " + Loc.T("on the way") : "");
             extractPlus.interactable = idle > 0 && z.CurrentWorkers < z.MaxWorkers;
             extractMinus.interactable = z.CurrentWorkers > 0;
         }
@@ -623,9 +634,10 @@ public class UIManager : MonoBehaviour
         {
             int ow, of, oi;
             GamePlayer.GetOpenCost(z, out ow, out of, out oi);
-            zoneOpenCostText.text = CostString(ow, of, oi);
+            bool isCenter = z.Type == ZoneType.Center;
+            zoneOpenCostText.text = CostString(ow, of, oi) + (isCenter ? "\n" + Loc.T("Opens all 5 center zones") : "");
 
-            bool adjacent = local != null && local.IsAdjacentToOwned(zi);
+            bool adjacent = local != null && (isCenter ? local.CanOpenCenter() : local.IsAdjacentToOwned(zi));
             int reserve = local != null ? local.GetReserveWarriors() : 0;
             pendingGarrison = Mathf.Clamp(pendingGarrison, 0, reserve);
             zoneGarrisonText.text = pendingGarrison + " / " + reserve;
@@ -662,7 +674,7 @@ public class UIManager : MonoBehaviour
             }
 
             bool hasTargets = options.Count > 0;
-            if (!hasTargets) options.Add("No adjacent zones of yours");
+            if (!hasTargets) options.Add(Loc.T("No adjacent zones of yours"));
 
             warriorTargetDropdown.ClearOptions();
             warriorTargetDropdown.AddOptions(options);

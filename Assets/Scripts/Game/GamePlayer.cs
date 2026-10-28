@@ -18,7 +18,7 @@ public class GamePlayer : NetworkBehaviour
     public const int HireWoodCost = 8;
     public const int HireFoodCost = 8;
     public const int TrainIronCost = 5;
-    public const float OrderSeconds = 15f;   // перераспределение, превращение в воина, переезд армии
+    public const int OrderTicks = 1;         // переезд рабочих/воинов и обучение выполняются на ближайшем тике
 
     // грид карты 5x5 (индекс зоны = row*5+col, как в MapManager.GetZone)
     private const int GridSize = 5;
@@ -58,7 +58,7 @@ public class GamePlayer : NetworkBehaviour
         public int Zone;
         public int Slot;
         public int Count = 1; // используется для Warrior (сколько воинов в приказе)
-        public float CompleteAt;
+        public int CompleteTick;
     }
 
     private readonly List<Order> orders = new List<Order>();
@@ -197,7 +197,7 @@ public class GamePlayer : NetworkBehaviour
         if (dst != null)
         {
             TransitWorkers++;
-            orders.Add(new Order { Type = OrderType.Move, Zone = toZone, Slot = toSlot, CompleteAt = Time.time + OrderSeconds });
+            orders.Add(new Order { Type = OrderType.Move, Zone = toZone, Slot = toSlot, CompleteTick = CurrentTick() + OrderTicks });
             AddIncoming(toZone, toSlot, 1);
         }
 
@@ -214,7 +214,7 @@ public class GamePlayer : NetworkBehaviour
         if (!ConsumeResources(0, 0, TrainIronCost)) return;
 
         TrainingWorkers++;
-        orders.Add(new Order { Type = OrderType.Train, CompleteAt = Time.time + OrderSeconds });
+        orders.Add(new Order { Type = OrderType.Train, CompleteTick = CurrentTick() + OrderTicks });
         RecalcIdle();
     }
 
@@ -235,13 +235,28 @@ public class GamePlayer : NetworkBehaviour
 
         ZoneData zone = zones[zoneIndex];
         if (zone == null || zone.OwnerPlayerIndex >= 0) return; // уже занята
-        if (!IsAdjacentToOwned(zoneIndex)) return;               // должна граничить с открытой вашей зоной
+
+        bool isCenter = zone.Type == ZoneType.Center;
+        if (isCenter)
+        {
+            if (!CanOpenCenter()) return;                         // центр открывается целиком, одна оплата
+        }
+        else if (!IsAdjacentToOwned(zoneIndex)) return;           // должна граничить с открытой вашей зоной
 
         int wood, food, iron;
         GetOpenCost(zone, out wood, out food, out iron);
         if (!ConsumeResources(wood, food, iron)) return;
 
         zone.OwnerPlayerIndex = PlayerIndex;
+        if (isCenter)
+        {
+            for (int i = 0; i < zones.Count; i++)
+            {
+                ZoneData cz = zones[i];
+                if (cz != null && cz.Type == ZoneType.Center && cz.OwnerPlayerIndex < 0)
+                    cz.OwnerPlayerIndex = PlayerIndex;
+            }
+        }
 
         if (garrisonWarriors > 0)
         {
@@ -271,7 +286,7 @@ public class GamePlayer : NetworkBehaviour
         if (src.CurrentWarriors < count) return;
 
         src.CurrentWarriors -= count;
-        orders.Add(new Order { Type = OrderType.Warrior, Zone = toZone, Count = count, CompleteAt = Time.time + OrderSeconds });
+        orders.Add(new Order { Type = OrderType.Warrior, Zone = toZone, Count = count, CompleteTick = CurrentTick() + OrderTicks });
     }
 
     #endregion
@@ -322,17 +337,16 @@ public class GamePlayer : NetworkBehaviour
         return false;
     }
 
-    /// <summary>Вызывается GameManager каждую секунду: завершает переезды рабочих, превращения и переезды воинов.</summary>
+    /// <summary>Вызывается GameManager на каждом тике: завершает переезды рабочих, обучение и переезды воинов.</summary>
     [Server]
-    public void ProcessOrders()
+    public void ProcessOrders(int tick)
     {
         if (orders.Count == 0) return;
 
-        float now = Time.time;
         for (int i = 0; i < orders.Count; i++)
         {
             Order o = orders[i];
-            if (now < o.CompleteAt) continue;
+            if (tick < o.CompleteTick) continue;
 
             orders.RemoveAt(i);
             i--;
@@ -529,6 +543,25 @@ public class GamePlayer : NetworkBehaviour
         return false;
     }
 
+    /// <summary>
+    /// Центр можно открыть, если все 5 центральных зон свободны и хотя бы одна из них
+    /// граничит с вашей территорией (третьей зоной). Открывается сразу вся пятёрка.
+    /// </summary>
+    public bool CanOpenCenter()
+    {
+        if (MapManager.Instance == null) return false;
+        var zones = MapManager.Instance.zones;
+        bool adjacent = false;
+        for (int i = 0; i < zones.Count; i++)
+        {
+            ZoneData z = zones[i];
+            if (z == null || z.Type != ZoneType.Center) continue;
+            if (z.OwnerPlayerIndex >= 0) return false;
+            if (IsAdjacentToOwned(i)) adjacent = true;
+        }
+        return adjacent;
+    }
+
     /// <summary>Соседние ли две зоны по сетке 5x5 (общая грань).</summary>
     public static bool IsAdjacent(int a, int b)
     {
@@ -552,6 +585,11 @@ public class GamePlayer : NetworkBehaviour
     }
 
     private static int IncomingKey(int zoneIndex, int slot) { return zoneIndex * 4 + slot; }
+
+    private static int CurrentTick()
+    {
+        return GameManager.Instance != null ? GameManager.Instance.TickCount : 0;
+    }
 
     [Server]
     private void AddIncoming(int zoneIndex, int slot, int delta)

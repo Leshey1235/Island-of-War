@@ -279,7 +279,13 @@ namespace IslandOfWar.EditorTools
         {
             ZoneType t = IOWIslandShape.Types[zone / 5, zone % 5];
             if (t == ZoneType.Base) return IOWIslandProps.Col("#9a7b50");
-            if (t == ZoneType.Center) return IOWIslandProps.Col("#cdb55a");
+            if (t == ZoneType.Center)
+            {
+                ResourceType cr = IOWIslandShape.Res[zone / 5, zone % 5];
+                if (cr == ResourceType.Iron) return IOWIslandProps.Col("#6c7782");
+                if (cr == ResourceType.Wood) return IOWIslandProps.Col("#2c6a31");
+                return IOWIslandProps.Col("#d9bb4a");
+            }
             ResourceType r = IOWIslandShape.Res[zone / 5, zone % 5];
             if (r == ResourceType.Wood) return IOWIslandProps.Col("#3f8238");
             if (r == ResourceType.Food) return IOWIslandProps.Col("#bdb64a");
@@ -328,7 +334,8 @@ namespace IslandOfWar.EditorTools
                 if (d < 9f) col = Color.Lerp(col, dirt, (1f - IOWIslandShape.Smooth(4.5f, 9f, d)) * 0.85f);
             }
             float dc = Mathf.Sqrt(x * x + z * z);
-            if (dc < 9f) col = Color.Lerp(col, IOWIslandProps.Col("#d8c27a"), (1f - IOWIslandShape.Smooth(6f, 9f, dc)) * 0.9f);
+            if (dc < 9f) col = Color.Lerp(col, IOWIslandProps.Col("#cdb04a"), (1f - IOWIslandShape.Smooth(6f, 9f, dc)) * 0.6f);
+            if (dc < 4.6f) col = Color.Lerp(col, IOWIslandProps.Col("#c9c2ac"), 1f - IOWIslandShape.Smooth(3.2f, 4.6f, dc));
 
             // тропа вдоль границы территорий
             float trailW = (1f - IOWIslandShape.Smooth(0f, 0.7f, margin)) * IOWIslandShape.Smooth(1.5f, 4f, t);

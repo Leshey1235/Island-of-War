@@ -315,12 +315,12 @@ namespace IslandOfWar.EditorTools
             v.root = m.overlay.gameObject;
 
             // правила выведены из логики проекта (GameManager / GamePlayer / MapManager)
-            MakeRuleItem(m.body, "Island", "A 5×5 island of zones. Up to 4 commanders start in the corner bases.");
-            MakeRuleItem(m.body, "Workers", "Send workers to zones you own; moving takes 15 seconds. A base has three slots: wood, food and iron. Hire a worker for 8 wood + 8 food.");
-            MakeRuleItem(m.body, "Warriors", "Train an idle worker into a warrior for 5 iron (15 seconds). Warriors wait in the rear at your base.");
-            MakeRuleItem(m.body, "Zones", "Open a zone adjacent to your territory: 15 wood (wood zone), 15 food + 10 wood (food zone), 15 iron + 10 wood (iron zone), or 40 wood + 40 food + 40 iron (center). You may garrison warriors from your base instantly.");
-            MakeRuleItem(m.body, "Army", "Move warriors between your own adjacent zones in 15 seconds; they don't defend while travelling.");
-            MakeRuleItem(m.body, "Harvest", "Every 15 seconds each worker yields 3 food, 1 wood or 1 iron, depending on the zone.");
+            MakeRuleItem(m.body, "Island", "A big island: a central cross, four corner lobes and bridges between them. Up to 4 commanders start in the corner bases.");
+            MakeRuleItem(m.body, "Workers", "Send workers to zones you own; moving takes one tick. A base has three slots: wood, food and iron. Hire a worker for 8 wood + 8 food.");
+            MakeRuleItem(m.body, "Warriors", "Train an idle worker into a warrior for 5 iron (one tick). Warriors wait in the rear at your base.");
+            MakeRuleItem(m.body, "Zones", "Open a zone adjacent to your territory: 15 wood (wood zone), 15 food + 10 wood (food zone), 15 iron + 10 wood (iron zone). Opening any central zone costs 40 wood + 40 food + 40 iron and opens all five. You may garrison warriors from your base instantly.");
+            MakeRuleItem(m.body, "Army", "Move warriors between your own adjacent zones in one tick; they don't defend while travelling.");
+            MakeRuleItem(m.body, "Harvest", "Every tick each worker yields 3 food, 1 wood or 1 iron, depending on the zone.");
             MakeRuleItem(m.body, "Hunger", "Each worker and warrior eats 1 food per tick. Without food the population starves.");
             MakeRuleItem(m.body, "Defeat", "A commander with no workers left is defeated.");
 

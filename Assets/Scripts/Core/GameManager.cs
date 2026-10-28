@@ -16,6 +16,7 @@ public class GameManager : NetworkBehaviour
 
     [SyncVar] public int MapSeed;
     [SyncVar] public float TimeToNextTick;
+    [SyncVar] public int TickCount;   // номер текущего тика: приказы и экономика привязаны к нему
 
     private Coroutine gameLoopCoroutine;
 
@@ -97,15 +98,17 @@ public class GameManager : NetworkBehaviour
             {
                 yield return new WaitForSeconds(1f);
                 TimeToNextTick -= 1f;
-                ProcessPlayerOrders();
             }
 
+            // всё происходит строго на тике: сначала прибытие рабочих/воинов, обучение, затем добыча и голод
+            TickCount++;
+            ProcessPlayerOrders();
             ProcessResourceHarvesting();
             ProcessHungerAndStarvation();
         }
     }
 
-    // завершение переездов рабочих и превращений в воинов (15 секунд на приказ)
+    // завершение переездов рабочих, обучения воинов и переездов армии (приказы выполняются на ближайшем тике)
     [Server]
     private void ProcessPlayerOrders()
     {
@@ -113,7 +116,7 @@ public class GameManager : NetworkBehaviour
         {
             if (player != null && !player.IsDefeated)
             {
-                player.ProcessOrders();
+                player.ProcessOrders(TickCount);
             }
         }
     }

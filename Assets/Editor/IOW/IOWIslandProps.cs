@@ -29,10 +29,10 @@ namespace IslandOfWar.EditorTools
         }
 
         // ============================================================ модели
-        static void AddConifer(IOWMeshBuilder mb, Vector3 p, float s, System.Random rng)
+        static void AddConifer(IOWMeshBuilder mb, Vector3 p, float s, System.Random rng, float dark = 1f)
         {
             float yaw = Rnd(rng) * 360f;
-            float tint = 0.9f + 0.2f * Rnd(rng);
+            float tint = (0.9f + 0.2f * Rnd(rng)) * dark;
             Color trunkB = Col("#4b3322"), trunkT = Col("#6b4a2e");
             Color leafB = Mul(Col("#2a6130"), tint), leafT = Mul(Col("#5cab4c"), tint);
 
@@ -122,7 +122,7 @@ namespace IslandOfWar.EditorTools
         }
 
         /// <summary>Один колос: тонкий стебель-лента + колос из двух зернистых сегментов с остью.</summary>
-        static void AddWheatEar(IOWMeshBuilder mb, Vector3 p, float s, Vector2 lean, System.Random rng)
+        static void AddWheatEar(IOWMeshBuilder mb, Vector3 p, float s, Vector2 lean, System.Random rng, bool royal = false)
         {
             float h = Rnd(rng, 0.78f, 1.0f) * s;
             float k = 0.9f + 0.2f * Rnd(rng);
@@ -145,8 +145,8 @@ namespace IslandOfWar.EditorTools
             Vector3 p2 = p1 + dir * segLen;
             Vector3 p3 = p2 + dir * 0.17f * s;
 
-            Color gold1 = Mul(Col("#cf9d27"), k), gold2 = Mul(Col("#e8bd42"), k);
-            Color gold3 = Mul(Col("#f3d676"), k), pale = Mul(Col("#fbeab0"), k);
+            Color gold1 = Mul(Col(royal ? "#e0a41a" : "#cf9d27"), k), gold2 = Mul(Col(royal ? "#f5c93a" : "#e8bd42"), k);
+            Color gold3 = Mul(Col(royal ? "#ffe27a" : "#f3d676"), k), pale = Mul(Col("#fbeab0"), k);
             float tw = Rnd(rng) * 90f;
             mb.Tube4(p0, p1, 0.055f * s, 0.075f * s, gold1, gold2, tw);
             mb.Tube4(p1, p2, 0.075f * s, 0.05f * s, gold2, gold3, tw + 45f);
@@ -154,7 +154,8 @@ namespace IslandOfWar.EditorTools
         }
 
         /// <summary>Густое поле рядами: в каждой точке пучок из трёх колосьев.</summary>
-        static void AddWheatField(IOWMeshBuilder mb, int zone, System.Random rng, float density, List<Vector3> avoid)
+        static void AddWheatField(IOWMeshBuilder mb, int zone, System.Random rng, float density, List<Vector3> avoid,
+            float clearRadius = 0f, float scale = 1.35f, bool royal = false)
         {
             Vector2 c = IOWIslandShape.SiteOfZone(zone);
             float ext = IOWIslandShape.Cell * 1.1f;
@@ -165,7 +166,6 @@ namespace IslandOfWar.EditorTools
             float k = 1f / Mathf.Sqrt(Mathf.Max(0.2f, density));
             float rowStep = 1.0f * k, alongStep = 0.7f * k;
             Vector2 wind = new Vector2(0.55f, 0.35f);
-            float scale = 1.35f;
 
             for (float a = -ext; a <= ext; a += rowStep)
             {
@@ -177,6 +177,7 @@ namespace IslandOfWar.EditorTools
                     float t; int zn;
                     float h = IOWIslandShape.Probe(x, z, out t, out zn);
                     if (zn != zone || t < 2.5f || h < 0.35f) continue;
+                    if (clearRadius > 0f && (x - c.x) * (x - c.x) + (z - c.y) * (z - c.y) < clearRadius * clearRadius) continue;
                     if (IOWIslandShape.BridgeDistance(x, z) < 5f) continue;
 
                     float h1 = IOWIslandShape.HeightAt(x + 0.9f, z), h2 = IOWIslandShape.HeightAt(x, z + 0.9f);
@@ -196,7 +197,7 @@ namespace IslandOfWar.EditorTools
                         float er = Rnd(rng, 0.05f, 0.3f);
                         Vector3 ep = new Vector3(x + Mathf.Cos(ea) * er, h, z + Mathf.Sin(ea) * er);
                         Vector2 lean = wind + new Vector2(Rnd(rng, -0.25f, 0.25f), Rnd(rng, -0.25f, 0.25f));
-                        AddWheatEar(mb, ep, scale, lean, rng);
+                        AddWheatEar(mb, ep, scale, lean, rng, royal);
                     }
                 }
             }
@@ -258,8 +259,13 @@ namespace IslandOfWar.EditorTools
             ResourceType res = IOWIslandShape.Res[zone / 5, zone % 5];
 
             if (type == ZoneType.Base) BaseProps(mb, zone, rng);
-            else if (type == ZoneType.Center && zone == 12) CenterProps(mb, zone, rng);
-            else ResourceProps(mb, zone, res, rng, type == ZoneType.Center ? 0.7f : 1f);
+            else if (type == ZoneType.Center)
+            {
+                if (res == ResourceType.Food) CenterFood(mb, zone, rng);
+                else if (res == ResourceType.Iron) CenterIron(mb, zone, rng);
+                else CenterWood(mb, zone, rng);
+            }
+            else ResourceProps(mb, zone, res, rng, 1f);
 
             return mb.ToMesh("Zone_" + (zone / 5) + "_" + (zone % 5), anchor);
         }
@@ -307,32 +313,124 @@ namespace IslandOfWar.EditorTools
             }
         }
 
-        static void CenterProps(IOWMeshBuilder mb, int zone, System.Random rng)
+        // ---- центр: еда. Поле-колосья вокруг каменного постамента с золотым обелиском.
+        static void CenterFood(IOWMeshBuilder mb, int zone, System.Random rng)
         {
             Vector3 c = OnGround(0f, 0f, 0f);
-            Color goldB = Col("#c79a2e"), goldT = Col("#f0d36a"), pil = Col("#c9c4b4"), pilT = Col("#efe9d6");
+            Color stone = Col("#b9b19a"), stoneT = Col("#e3dcc6");
+            Color goldB = Col("#c79a2e"), goldT = Col("#f0d36a");
+            Color pil = Col("#c9c4b4"), pilT = Col("#efe9d6");
 
-            mb.Cylinder(c + Vector3.up * -0.2f, 7.2f, 6.8f, 0.5f, 32, 0f, goldB, goldT, true, false);
-            mb.Cylinder(c + Vector3.up * 0.3f, 5.4f, 5.1f, 0.2f, 32, 0f, goldB, goldT, true, false);
+            // ступенчатый постамент и обелиск в виде колоса
+            mb.Cylinder(c + Vector3.up * -0.2f, 3.8f, 3.4f, 0.55f, 28, 0f, stone, stoneT, true, false);
+            mb.Cylinder(c + Vector3.up * 0.3f, 2.7f, 2.5f, 0.35f, 24, 0f, stone, stoneT, true, false);
+            mb.Frustum(c + Vector3.up * 0.6f, 0.8f, 0.3f, 5.2f, Vector3.zero, 15f, goldB, goldT);
+            mb.Cone(c + Vector3.up * 5.8f, 0.5f, 1.1f, 4, 15f, goldB, goldT, true);
 
-            for (int k = 0; k < 8; k++)
+            // снопы вокруг постамента
+            for (int k = 0; k < 6; k++)
             {
-                float a = (k / 8f) * Mathf.PI * 2f;
-                Vector3 p = c + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 5.9f + Vector3.up * 0.3f;
-                mb.Cylinder(p, 0.38f, 0.3f, 3.0f, 8, 0f, pil, pilT, true, false);
-                mb.Cone(p + Vector3.up * 3.0f, 0.5f, 0.55f, 8, 0f, goldB, goldT, true);
+                float a = (k / 6f) * Mathf.PI * 2f + 0.3f;
+                Vector3 p = OnGround(Mathf.Cos(a) * 3.1f, Mathf.Sin(a) * 3.1f, 0f);
+                AddHayBale(mb, p + Vector3.up * 0.45f, 1.3f, -a * Mathf.Rad2Deg);
             }
 
-            // обелиск
-            mb.Frustum(c + Vector3.up * 0.5f, 0.9f, 0.4f, 5.5f, Vector3.zero, 15f, goldB, goldT);
-            mb.Cone(c + Vector3.up * 6.0f, 0.55f, 1.1f, 4, 15f, goldB, goldT, true);
-
-            // кусты по краю площадки
-            List<Vector3> pts = ScatterZone(zone, rng, 8, 4f, 0.8f, 4f, 600);
-            for (int i = 0; i < pts.Count; i++)
+            // кольцо колонн по краю поля
+            for (int k = 0; k < 8; k++)
             {
-                if (pts[i].x * pts[i].x + pts[i].z * pts[i].z < 8.5f * 8.5f) continue;
-                AddBush(mb, pts[i], Rnd(rng, 1.3f, 2.0f), rng);
+                float a = (k / 8f) * Mathf.PI * 2f + 0.39f;
+                Vector3 p = OnGround(Mathf.Cos(a) * 8.6f, Mathf.Sin(a) * 8.6f, 0.2f);
+                mb.Cylinder(p, 0.34f, 0.28f, 2.6f, 8, 0f, pil, pilT, true, false);
+                mb.Cone(p + Vector3.up * 2.6f, 0.46f, 0.5f, 8, 0f, goldB, goldT, true);
+            }
+
+            // густое золотое поле вокруг (внутри территории зоны)
+            AddWheatField(mb, zone, rng, 1.0f, new List<Vector3>(), 4.4f, 1.7f, true);
+        }
+
+        // ---- центр: железо. Карьер: шахта с крепью, рельсы, вагонетка, скалы, крупные кристаллы.
+        static void CenterIron(IOWMeshBuilder mb, int zone, System.Random rng)
+        {
+            Vector2 site = IOWIslandShape.SiteOfZone(zone);
+            Vector2 toCenter = (-site).normalized;
+            float yaw = Mathf.Atan2(toCenter.x, toCenter.y) * Mathf.Rad2Deg; // вход смотрит на центр карты
+            Vector3 entrance = OnGround(site.x, site.y, 0f);
+            AddMineEntrance(mb, entrance, yaw);
+
+            List<Vector3> rocks = ScatterZone(zone, rng, 11, 4.4f, 2.2f, 2.5f, 2500);
+            for (int i = 0; i < rocks.Count; i++)
+            {
+                if ((rocks[i] - entrance).sqrMagnitude < 7f * 7f) continue;
+                AddRock(mb, rocks[i], Rnd(rng, 1.6f, 3.4f), rng, "#3f4852", "#7a8794");
+            }
+
+            List<Vector3> rust = ScatterZone(zone, rng, 6, 4f, 2.2f, 2.5f, 1000);
+            for (int i = 0; i < rust.Count; i++)
+            {
+                if ((rust[i] - entrance).sqrMagnitude < 6f * 6f) continue;
+                AddRock(mb, rust[i], Rnd(rng, 0.8f, 1.5f), rng, "#8a4b2a", "#c27a4a");
+            }
+
+            // гроздья крупных кристаллов
+            List<Vector3> clusters = ScatterZone(zone, rng, 9, 5.5f, 2.2f, 3f, 2000);
+            for (int i = 0; i < clusters.Count; i++)
+            {
+                if ((clusters[i] - entrance).sqrMagnitude < 7f * 7f) continue;
+                int n = rng.Next(3, 6);
+                for (int k = 0; k < n; k++)
+                {
+                    float a = Rnd(rng) * Mathf.PI * 2f, r = Rnd(rng, 0.2f, 1.3f);
+                    Vector3 cp = OnGround(clusters[i].x + Mathf.Cos(a) * r, clusters[i].z + Mathf.Sin(a) * r, 0f);
+                    AddCrystal(mb, cp, Rnd(rng, 2.6f, 4.2f), rng);
+                }
+            }
+        }
+
+        static void AddMineEntrance(IOWMeshBuilder mb, Vector3 p, float yawDeg)
+        {
+            Quaternion q = Quaternion.Euler(0f, yawDeg, 0f);
+            Vector3 fwd = q * Vector3.forward, right = q * Vector3.right;
+            Color dark = Col("#14171b"), darkT = Col("#262c33");
+            Color wood = Col("#5a3d24"), woodT = Col("#8a6234");
+            Color steel = Col("#59626c"), steelT = Col("#9aa4b0");
+
+            // холм позади входа и тёмный проём
+            mb.Rock(p - fwd * 2.4f + Vector3.up * 1.4f, 4.4f, new Vector3(1.3f, 0.85f, 1f), 4242, yawDeg,
+                Col("#434b54"), Col("#79848f"));
+            mb.Box(p + fwd * 0.1f + Vector3.up * 1.4f, new Vector3(2.7f, 2.8f, 0.5f), yawDeg, dark, darkT);
+
+            // деревянная крепь
+            mb.Box(p + right * 1.6f + Vector3.up * 1.55f, new Vector3(0.5f, 3.2f, 0.6f), yawDeg, wood, woodT);
+            mb.Box(p - right * 1.6f + Vector3.up * 1.55f, new Vector3(0.5f, 3.2f, 0.6f), yawDeg, wood, woodT);
+            mb.Box(p + fwd * 0.15f + Vector3.up * 3.15f, new Vector3(4.1f, 0.55f, 0.75f), yawDeg, wood, woodT);
+
+            // шпалы и рельсы наружу
+            for (int i = 0; i < 6; i++)
+                mb.Box(p + fwd * (1.0f + i * 0.9f) + Vector3.up * 0.07f, new Vector3(1.7f, 0.12f, 0.26f), yawDeg, wood, woodT);
+            mb.Box(p + fwd * 3.6f + right * 0.55f + Vector3.up * 0.18f, new Vector3(0.1f, 0.12f, 5.6f), yawDeg, steel, steelT);
+            mb.Box(p + fwd * 3.6f - right * 0.55f + Vector3.up * 0.18f, new Vector3(0.1f, 0.12f, 5.6f), yawDeg, steel, steelT);
+
+            // вагонетка с рудой
+            Vector3 cart = p + fwd * 4.7f;
+            mb.Box(cart + Vector3.up * 0.75f, new Vector3(1.4f, 0.7f, 1.1f), yawDeg, steel, steelT);
+            mb.Rock(cart + Vector3.up * 1.2f, 0.55f, new Vector3(1.2f, 0.8f, 1f), 99, yawDeg, Col("#8a4b2a"), Col("#c27a4a"));
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                    mb.Box(cart + right * (0.7f * sx) + fwd * (0.4f * sz) + Vector3.up * 0.3f, new Vector3(0.14f, 0.5f, 0.5f), yawDeg, dark, darkT);
+        }
+
+        // ---- центр: дерево. Старый тёмный лес из очень высоких сосен с пнями и поваленными стволами.
+        static void CenterWood(IOWMeshBuilder mb, int zone, System.Random rng)
+        {
+            List<Vector3> pts = ScatterZone(zone, rng, 34, 2.7f, 1.2f, 2.5f, 2800);
+            for (int i = 0; i < pts.Count; i++)
+                AddConifer(mb, pts[i], Rnd(rng, 2.3f, 3.7f), rng, 0.78f);
+
+            List<Vector3> stumps = ScatterZone(zone, rng, 5, 5f, 0.8f, 3f, 600);
+            for (int i = 0; i < stumps.Count; i++)
+            {
+                mb.Cylinder(stumps[i] - Vector3.up * 0.1f, 0.65f, 0.55f, 0.7f, 8, 0f, Col("#4b3322"), Col("#8a6a45"), true, false);
+                AddLog(mb, stumps[i] + new Vector3(Rnd(rng, 1.5f, 2.5f), 0f, Rnd(rng, -1f, 1f)), 2.8f, Rnd(rng) * 180f);
             }
         }
 
