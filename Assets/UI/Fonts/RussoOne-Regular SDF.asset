@@ -5745,6 +5745,7 @@ MonoBehaviour:
           m_XAdvance: 0
           m_YAdvance: 0
       m_FeatureLookupFlags: 16
+<<<<<<< HEAD
     - m_FirstAdjustmentRecord:
         m_GlyphIndex: 55
         m_GlyphValueRecord:
@@ -12195,6 +12196,8 @@ MonoBehaviour:
           m_XAdvance: 0
           m_YAdvance: 0
       m_FeatureLookupFlags: 16
+=======
+>>>>>>> parent of 99c4c25 (собирается билд)
     m_MarkToBaseAdjustmentRecords:
     - m_BaseGlyphID: 402
       m_BaseGlyphAnchorPoint:
@@ -27124,6 +27127,7 @@ MonoBehaviour:
       m_MarkPositionAdjustment:
         m_XPositionAdjustment: -36
         m_YPositionAdjustment: 87.6
+<<<<<<< HEAD
     - m_BaseGlyphID: 20
       m_BaseGlyphAnchorPoint:
         m_XCoordinate: 36
@@ -36972,6 +36976,8 @@ MonoBehaviour:
       m_MarkPositionAdjustment:
         m_XPositionAdjustment: -36
         m_YPositionAdjustment: 87.6
+=======
+>>>>>>> parent of 99c4c25 (собирается билд)
     m_MarkToMarkAdjustmentRecords: []
   m_ShouldReimportFontFeatures: 0
   m_FallbackFontAssetTable: []
