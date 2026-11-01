@@ -112,8 +112,11 @@ public class GameManager : NetworkBehaviour
     [Server]
     private void ProcessPlayerOrders()
     {
-        foreach (var player in GamePlayer.Players)
+        // порядок игроков смещается каждый тик, чтобы никто не получал постоянное преимущество в боях
+        int n = GamePlayer.Players.Count;
+        for (int k = 0; k < n; k++)
         {
+            GamePlayer player = GamePlayer.Players[(k + TickCount) % n];
             if (player != null && !player.IsDefeated)
             {
                 player.ProcessOrders(TickCount);

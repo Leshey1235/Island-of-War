@@ -678,8 +678,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::IslandOfWar.UI.IOWInputStyle
   input: {fileID: 0}
   lines: []
-  normal: {r: 0, g: 0, b: 0, a: 0}
-  focus: {r: 0, g: 0, b: 0, a: 0}
+  normal:
+    r: 0
+    g: 0
+    b: 0
+    a: 0
+  focus:
+    r: 0
+    g: 0
+    b: 0
+    a: 0
   useFocus: 1
 --- !u!114 &24100934
 MonoBehaviour:
@@ -1886,8 +1894,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: ISLAND
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: c0c55b3c7d8b2134a9d4c3d41a40b3a4, type: 2}
-  m_sharedMaterial: {fileID: -8331385619485179078, guid: c0c55b3c7d8b2134a9d4c3d41a40b3a4, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -4084,8 +4092,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: Tactical Strategy
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 5817e92db968b414d990af0285af5bf6, type: 2}
-  m_sharedMaterial: {fileID: -5988258529036471086, guid: 5817e92db968b414d990af0285af5bf6, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -15597,8 +15605,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::IslandOfWar.UI.IOWInputStyle
   input: {fileID: 0}
   lines: []
-  normal: {r: 0, g: 0, b: 0, a: 0}
-  focus: {r: 0, g: 0, b: 0, a: 0}
+  normal:
+    r: 0
+    g: 0
+    b: 0
+    a: 0
+  focus:
+    r: 0
+    g: 0
+    b: 0
+    a: 0
   useFocus: 1
 --- !u!114 &559898288
 MonoBehaviour:
@@ -17624,8 +17640,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: Validating session...
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 5817e92db968b414d990af0285af5bf6, type: 2}
-  m_sharedMaterial: {fileID: -5988258529036471086, guid: 5817e92db968b414d990af0285af5bf6, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -51491,8 +51507,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: 65%
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 5817e92db968b414d990af0285af5bf6, type: 2}
-  m_sharedMaterial: {fileID: -5988258529036471086, guid: 5817e92db968b414d990af0285af5bf6, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -55192,8 +55208,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: v0.0.1
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 5817e92db968b414d990af0285af5bf6, type: 2}
-  m_sharedMaterial: {fileID: -5988258529036471086, guid: 5817e92db968b414d990af0285af5bf6, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -57347,8 +57363,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: OF WAR
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 5817e92db968b414d990af0285af5bf6, type: 2}
-  m_sharedMaterial: {fileID: -5988258529036471086, guid: 5817e92db968b414d990af0285af5bf6, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

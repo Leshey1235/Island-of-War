@@ -431,6 +431,31 @@ namespace IslandOfWar.UI
             return new ButtonParts { button = b, background = bg, label = t };
         }
 
+        /// <summary>Выбор языка: две кнопки English / Русский (для окна настроек).</summary>
+        public static void MakeLangSelector(Transform parent)
+        {
+            var row = MakeRect(parent, "LanguageRow");
+            HBox(row, 8f, null, TextAnchor.MiddleLeft, true);
+            MakeLangOption(row, "English", false);
+            MakeLangOption(row, "Русский", true);
+        }
+
+        static void MakeLangOption(Transform parent, string text, bool russian)
+        {
+            var bg = MakeImage(parent, "Lang_" + (russian ? "RU" : "EN"), Color.clear, true);
+            Sz(bg, w: 0f, h: 40f, flexW: 1f);
+            var lines = AddBorder(bg.rectTransform, cLine);
+            var t = MakeText(bg.transform, "Label", text, 13f, cMuted).Track(0.1f).Align(TextAlignmentOptions.Center);
+            Stretch(t.rectTransform);
+            var b = NoNav(bg.gameObject.AddComponent<Button>());
+            b.targetGraphic = bg;
+            var o = bg.gameObject.AddComponent<IOWLangOption>();
+            o.russian = russian;
+            o.label = t;
+            o.background = bg;
+            o.lines = lines;
+        }
+
         /// <summary>Кнопка переключения языка EN / RU.</summary>
         public static Button MakeLangButton(Transform parent, float wCss, float hCss)
         {

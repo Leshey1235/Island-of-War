@@ -170,9 +170,6 @@ namespace IslandOfWar.EditorTools
             frt.offsetMax = Vector2.zero;
             ui.tickFill = frt;
 
-            // язык интерфейса и игры (EN / RU)
-            MakeLangButton(bar, 84f, BarH);
-
             // кнопка-гамбургер
             var bg = MakeImage(bar, "MenuButton", cCard.A(0.92f), true);
             Sz(bg, w: BarH, h: BarH);
@@ -367,7 +364,9 @@ namespace IslandOfWar.EditorTools
             CounterRow(countRow, out wMinus, out wValue, out wPlus);
             ui.warriorSendMinus = wMinus; ui.warriorSendCountText = wValue; ui.warriorSendPlus = wPlus;
 
-            ui.warriorSendButton = MakeSecondaryButton(warriorSection, "SendWarriorsButton", "Send", 12f, 14f, 8f).button;
+            var sendParts = MakeSecondaryButton(warriorSection, "SendWarriorsButton", "Send", 12f, 14f, 8f);
+            ui.warriorSendButton = sendParts.button;
+            ui.warriorSendLabel = sendParts.label.NoLoc();
 
             FramePanel(rt);
         }

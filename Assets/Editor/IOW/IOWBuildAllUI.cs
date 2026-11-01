@@ -198,7 +198,6 @@ namespace IslandOfWar.EditorTools
 
             var right = MakeRect(header, "Commander");
             HBox(right, 8f, null, TextAnchor.MiddleLeft);
-            MakeLangButton(right, 84f, 34f);
             MakeText(right, "Label", "Commander", 12f, cMuted).Track(0.1f).Upper();
             var chip = MakeImage(right, "Chip", cGold.A(0.1f));
             HBox(chip, 0f, PadXY(10f, 4f), TextAnchor.MiddleCenter);

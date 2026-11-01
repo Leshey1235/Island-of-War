@@ -164,8 +164,8 @@ namespace IslandOfWar.UI
             d["Open a zone adjacent to your territory: 15 wood (wood zone), 15 food + 10 wood (food zone), 15 iron + 10 wood (iron zone). Opening any central zone costs 40 wood + 40 food + 40 iron and opens all five. You may garrison warriors from your base instantly."] =
                 "Откройте зону рядом с вашей территорией: 15 дерева (лес), 15 еды + 10 дерева (еда), 15 железа + 10 дерева (железо). Любая центральная зона стоит 40 дерева + 40 еды + 40 железа и открывает сразу все пять. Гарнизон из воинов с базы ставится мгновенно.";
             d["Army"] = "Армия";
-            d["Move warriors between your own adjacent zones in one tick; they don't defend while travelling."] =
-                "Воины переезжают между вашими соседними зонами за один тик; в пути они территорию не защищают.";
+            d["Warriors move between adjacent zones in one tick and don't defend while travelling. Sending them into a zone opened by another commander starts a battle: every warrior kills one defender. If attackers survive (or nobody defends), they capture the zone and its workers flee home."] =
+                "Воины переезжают между соседними зонами за один тик и в пути территорию не защищают. Отправка в зону другого командира начинает бой: каждый воин убивает одного защитника. Если нападающие уцелели (или защитников нет), они захватывают зону, а её рабочие уходят на базу.";
             d["Harvest"] = "Добыча";
             d["Every tick each worker yields 3 food, 1 wood or 1 iron, depending on the zone."] =
                 "Каждый тик рабочий приносит 3 еды, 1 дерево или 1 железо, в зависимости от зоны.";
@@ -173,7 +173,7 @@ namespace IslandOfWar.UI
             d["Each worker and warrior eats 1 food per tick. Without food the population starves."] =
                 "Каждый рабочий и воин съедает 1 еду за тик. Без еды население вымирает: сначала воины, затем рабочие.";
             d["Defeat"] = "Поражение";
-            d["A commander with no workers left is defeated."] = "Командир без рабочих проигрывает.";
+            d["A commander with no workers left, or whose base is captured, is eliminated."] = "Командир, у которого не осталось рабочих или чья база захвачена, выбывает из игры.";
 
             // --- HUD
             d["Iron"] = "Железо";
@@ -243,6 +243,11 @@ namespace IslandOfWar.UI
             d["No adjacent zones of yours"] = "Нет соседних ваших зон";
             d["Opens all 5 center zones"] = "Открывает все 5 центральных зон";
             d["s"] = "с";
+            d["Attack"] = "Атаковать";
+            d["Language"] = "Язык";
+            d["{0} captured {1} from {2}  [{3} vs {4}]"] = "{0} захватил {1} у {2}  [{3} против {4}]";
+            d["{0} attacked {1} of {2}: the defenders held  [{3} vs {4}]"] = "{0} атаковал {1} ({2}): защитники устояли  [{3} против {4}]";
+            d["{0} was eliminated"] = "{0} выбывает из игры";
 
             return d;
         }

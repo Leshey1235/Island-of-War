@@ -89,6 +89,7 @@ public class UIManager : MonoBehaviour
     public Button warriorSendMinus;
     public Button warriorSendPlus;
     public Button warriorSendButton;
+    public TMP_Text warriorSendLabel;
 
     [Header("Выпадающее меню")]
     public GameObject menuPanel;
@@ -159,6 +160,8 @@ public class UIManager : MonoBehaviour
         GamePlayer.OnChatMessage += AddChatMessage;
         ZoneData.OnAnyZoneUpdated += RefreshZone;
         Loc.Changed += OnLanguageChanged;
+        GamePlayer.OnBattleReport += OnBattleReport;
+        GamePlayer.OnPlayerEliminated += OnPlayerEliminated;
     }
 
     private void OnDisable()
@@ -167,6 +170,8 @@ public class UIManager : MonoBehaviour
         GamePlayer.OnChatMessage -= AddChatMessage;
         ZoneData.OnAnyZoneUpdated -= RefreshZone;
         Loc.Changed -= OnLanguageChanged;
+        GamePlayer.OnBattleReport -= OnBattleReport;
+        GamePlayer.OnPlayerEliminated -= OnPlayerEliminated;
     }
 
     /// <summary>Тексты, которые задаёт код, перерисовываем при смене языка.</summary>
@@ -272,7 +277,7 @@ public class UIManager : MonoBehaviour
         warriorSendMinus.onClick.AddListener(() => { pendingSendCount = Mathf.Max(1, pendingSendCount - 1); RefreshZone(); });
         warriorSendPlus.onClick.AddListener(() => { pendingSendCount++; RefreshZone(); });
         warriorSendButton.onClick.AddListener(SendWarriors);
-        warriorTargetDropdown.onValueChanged.AddListener(i => pendingWarriorTargetIndex = i);
+        warriorTargetDropdown.onValueChanged.AddListener(i => { pendingWarriorTargetIndex = i; UpdateSendLabel(); });
     }
 
     private void WireClose(GameObject panel)
@@ -471,6 +476,58 @@ public class UIManager : MonoBehaviour
             tickFill.anchorMax = new Vector2(Mathf.Clamp01(1f - time / tickMax), 1f);
     }
 
+    // =========================================================== бой
+    private static string NickOf(int index)
+    {
+        GamePlayer p = FindPlayer(index);
+        return p != null && !string.IsNullOrEmpty(p.Nickname) ? p.Nickname : Loc.F("Player {0}", index + 1);
+    }
+
+    /// <summary>Кнопка "Send" превращается в "Attack", если выбранная цель принадлежит другому игроку.</summary>
+    private void UpdateSendLabel()
+    {
+        if (warriorSendLabel == null) return;
+
+        bool attack = false;
+        GamePlayer local = GamePlayer.LocalPlayer;
+        var zones = MapManager.Instance != null ? MapManager.Instance.zones : null;
+        if (zones != null && local != null && pendingWarriorTargetIndex >= 0 && pendingWarriorTargetIndex < warriorTargets.Count)
+        {
+            ZoneData target = zones[warriorTargets[pendingWarriorTargetIndex]];
+            attack = target != null && target.OwnerPlayerIndex != local.PlayerIndex;
+        }
+        warriorSendLabel.text = Loc.T(attack ? "Attack" : "Send");
+    }
+
+    private void OnBattleReport(int zoneIndex, int attacker, int defender, int attackers, int defenders, bool captured)
+    {
+        string zoneLabel = "";
+        var zones = MapManager.Instance != null ? MapManager.Instance.zones : null;
+        if (zones != null && zoneIndex >= 0 && zoneIndex < zones.Count && zones[zoneIndex] != null)
+            zoneLabel = DescribeZone(zones[zoneIndex], zoneIndex);
+
+        string msg = captured
+            ? Loc.F("{0} captured {1} from {2}  [{3} vs {4}]", NickOf(attacker), zoneLabel, NickOf(defender), attackers, defenders)
+            : Loc.F("{0} attacked {1} of {2}: the defenders held  [{3} vs {4}]", NickOf(attacker), zoneLabel, NickOf(defender), attackers, defenders);
+        AddSystemMessage(msg);
+    }
+
+    private void OnPlayerEliminated(int playerIndex)
+    {
+        AddSystemMessage(Loc.F("{0} was eliminated", NickOf(playerIndex)));
+    }
+
+    /// <summary>Системная строка в чате (бои, выбывание игроков).</summary>
+    private void AddSystemMessage(string text)
+    {
+        var t = IOWUIKit.MakeText(chatContent, "System", text, 11f, IOWUIKit.cGold.A(0.9f)).Wrap(8f);
+        t.alignment = TextAlignmentOptions.Center;
+
+        if (chatContent.childCount > 60)
+            Destroy(chatContent.GetChild(0).gameObject);
+        StartCoroutine(ScrollChatToBottom());
+    }
+
     // =========================================================== чат
     private void SubmitChat(string text)
     {
@@ -662,14 +719,23 @@ public class UIManager : MonoBehaviour
             var zones = MapManager.Instance != null ? MapManager.Instance.zones : null;
             if (zones != null)
             {
-                for (int ni = 0; ni < zones.Count; ni++)
+                for (int pass = 0; pass < 2; pass++)
                 {
-                    if (ni == zi) continue;
-                    ZoneData nz = zones[ni];
-                    if (nz == null || nz.OwnerPlayerIndex != local.PlayerIndex) continue;
-                    if (!GamePlayer.IsAdjacent(zi, ni)) continue;
-                    warriorTargets.Add(ni);
-                    options.Add(DescribeZone(nz, ni));
+                    for (int ni = 0; ni < zones.Count; ni++)
+                    {
+                        if (ni == zi) continue;
+                        ZoneData nz = zones[ni];
+                        if (nz == null || nz.OwnerPlayerIndex < 0) continue;
+                        bool own = nz.OwnerPlayerIndex == local.PlayerIndex;
+                        if (own != (pass == 0)) continue;
+                        if (!GamePlayer.IsAdjacent(zi, ni)) continue;
+
+                        warriorTargets.Add(ni);
+                        string label = DescribeZone(nz, ni);
+                        if (!own)
+                            label += " — " + Loc.T("Attack") + " (" + NickOf(nz.OwnerPlayerIndex) + ", " + nz.CurrentWarriors + ")";
+                        options.Add(label);
+                    }
                 }
             }
 
@@ -688,6 +754,7 @@ public class UIManager : MonoBehaviour
             warriorSendMinus.interactable = pendingSendCount > 1;
             warriorSendPlus.interactable = pendingSendCount < z.CurrentWarriors;
             warriorSendButton.interactable = hasTargets;
+            UpdateSendLabel();
         }
     }
 
