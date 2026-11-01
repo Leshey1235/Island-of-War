@@ -408,6 +408,7 @@ MonoBehaviour:
           m_YAdvance: 0
       m_FeatureLookupFlags: 16
 <<<<<<< HEAD
+<<<<<<< HEAD
     - m_FirstAdjustmentRecord:
         m_GlyphIndex: 85
         m_GlyphValueRecord:
@@ -2403,6 +2404,8 @@ MonoBehaviour:
           m_XAdvance: 0
           m_YAdvance: 0
       m_FeatureLookupFlags: 16
+=======
+>>>>>>> parent of 99c4c25 (собирается билд)
 =======
 >>>>>>> parent of 99c4c25 (собирается билд)
     m_MarkToBaseAdjustmentRecords:
