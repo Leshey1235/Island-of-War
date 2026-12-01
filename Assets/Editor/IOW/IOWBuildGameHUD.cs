@@ -269,7 +269,7 @@ namespace IslandOfWar.EditorTools
             VBox(titles, 2f);
             Sz(titles, flexW: 1f);
             MakeText(titles, "Caption", "Selected zone", 10f, cMuted).Track(0.3f).Upper();
-            ui.zoneTitleText = MakeText(titles, "Title", "BASE ZONE", 16f, cText, IOWUIKit.Display).Track(0.05f);
+            ui.zoneTitleText = MakeText(titles, "Title", "BASE ZONE", 16f, cText, IOWUIKit.Display).Track(0.05f).NoLoc();
             ui.zoneCloseButton = MakeCloseButton(header);
             MakeDivider(card.transform);
 
@@ -296,6 +296,7 @@ namespace IslandOfWar.EditorTools
             Button minus, plus;
             KeyValue(body, "ExtractRow", "Wood", out v, out l);
             l.color = cGold;
+            l.NoLoc();
             ui.zoneExtractText = v;
             ui.zoneExtractLabel = l;
             ui.zoneExtractRow = v.transform.parent.gameObject;
@@ -363,7 +364,9 @@ namespace IslandOfWar.EditorTools
             CounterRow(countRow, out wMinus, out wValue, out wPlus);
             ui.warriorSendMinus = wMinus; ui.warriorSendCountText = wValue; ui.warriorSendPlus = wPlus;
 
-            ui.warriorSendButton = MakeSecondaryButton(warriorSection, "SendWarriorsButton", "Send", 12f, 14f, 8f).button;
+            var sendParts = MakeSecondaryButton(warriorSection, "SendWarriorsButton", "Send", 12f, 14f, 8f);
+            ui.warriorSendButton = sendParts.button;
+            ui.warriorSendLabel = sendParts.label.NoLoc();
 
             FramePanel(rt);
         }
@@ -392,7 +395,7 @@ namespace IslandOfWar.EditorTools
             ui.hireButton = ActionButton(bar.transform, "HireButton", "Hire worker",
                 GamePlayer.HireWoodCost + " wood + " + GamePlayer.HireFoodCost + " food", 168f);
             ui.trainButton = ActionButton(bar.transform, "TrainButton", "Train warrior",
-                GamePlayer.TrainIronCost + " iron  ·  " + (int)GamePlayer.OrderSeconds + "s", 168f);
+                GamePlayer.TrainIronCost + " iron · " + GamePlayer.OrderTicks + " tick", 168f);
 
             FramePanel(rt);
         }

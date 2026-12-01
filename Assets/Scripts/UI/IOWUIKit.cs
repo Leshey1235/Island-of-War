@@ -139,6 +139,30 @@ namespace IslandOfWar.UI
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.overflowMode = TextOverflowModes.Overflow;
             t.raycastTarget = false;
+            if (Loc.Has(text)) Localize(t, text, "");
+            return t;
+        }
+
+        /// <summary>Привязывает текст к ключу перевода (английская строка). suffix добавляется после перевода.</summary>
+        public static IOWLocalizedText Localize(TextMeshProUGUI t, string key, string suffix)
+        {
+            IOWLocalizedText lt = t.GetComponent<IOWLocalizedText>();
+            if (lt == null) lt = t.gameObject.AddComponent<IOWLocalizedText>();
+            lt.key = key;
+            lt.suffix = suffix;
+            t.text = Loc.T(key) + suffix;
+            return lt;
+        }
+
+        /// <summary>Текст, который задаёт код (счётчики, статусы): автоперевод по ключу отключаем.</summary>
+        public static TextMeshProUGUI NoLoc(this TextMeshProUGUI t)
+        {
+            IOWLocalizedText lt = t.GetComponent<IOWLocalizedText>();
+            if (lt != null)
+            {
+                if (Application.isPlaying) Object.Destroy(lt);
+                else Object.DestroyImmediate(lt);
+            }
             return t;
         }
 
@@ -368,6 +392,7 @@ namespace IslandOfWar.UI
         public static string StatText(string value, string unit, Color c)
         {
             if (string.IsNullOrEmpty(unit)) return value;
+            unit = Loc.T(unit);
             return value + " <size=" + Mathf.RoundToInt(P(12f)) + "><color=#" +
                    ColorUtility.ToHtmlStringRGBA(c.A(0.6f)) + ">" + unit + "</color></size>";
         }
@@ -404,6 +429,50 @@ namespace IslandOfWar.UI
                 lines, cLine, cGold, cLine,
                 new Graphic[] { t }, cMuted, cGold, cMuted);
             return new ButtonParts { button = b, background = bg, label = t };
+        }
+
+        /// <summary>Выбор языка: две кнопки English / Русский (для окна настроек).</summary>
+        public static void MakeLangSelector(Transform parent)
+        {
+            var row = MakeRect(parent, "LanguageRow");
+            HBox(row, 8f, null, TextAnchor.MiddleLeft, true);
+            MakeLangOption(row, "English", false);
+            MakeLangOption(row, "Русский", true);
+        }
+
+        static void MakeLangOption(Transform parent, string text, bool russian)
+        {
+            var bg = MakeImage(parent, "Lang_" + (russian ? "RU" : "EN"), Color.clear, true);
+            Sz(bg, w: 0f, h: 40f, flexW: 1f);
+            var lines = AddBorder(bg.rectTransform, cLine);
+            var t = MakeText(bg.transform, "Label", text, 13f, cMuted).Track(0.1f).Align(TextAlignmentOptions.Center);
+            Stretch(t.rectTransform);
+            var b = NoNav(bg.gameObject.AddComponent<Button>());
+            b.targetGraphic = bg;
+            var o = bg.gameObject.AddComponent<IOWLangOption>();
+            o.russian = russian;
+            o.label = t;
+            o.background = bg;
+            o.lines = lines;
+        }
+
+        /// <summary>Кнопка переключения языка EN / RU.</summary>
+        public static Button MakeLangButton(Transform parent, float wCss, float hCss)
+        {
+            var bg = MakeImage(parent, "LanguageButton", Color.clear, true);
+            Sz(bg, wCss, hCss);
+            var lines = AddBorder(bg.rectTransform, cLine);
+            var t = MakeText(bg.transform, "Label", "EN / RU", 11f, cMuted).Track(0.1f).Align(TextAlignmentOptions.Center);
+            Stretch(t.rectTransform);
+            var b = NoNav(bg.gameObject.AddComponent<Button>());
+            b.targetGraphic = bg;
+            var h = bg.gameObject.AddComponent<IOWHover>();
+            h.Configure(bg, Color.clear, Color.clear, Color.clear, Color.clear,
+                lines, cLine, cGold, cLine,
+                new Graphic[] { t }, cMuted, cMuted, cMuted);
+            var lb = bg.gameObject.AddComponent<IOWLangButton>();
+            lb.label = t;
+            return b;
         }
 
         public static Button MakeCloseButton(Transform parent)
@@ -518,8 +587,14 @@ namespace IslandOfWar.UI
             var root = MakeRect(parent, name);
             VBox(root, 6f);
             if (!string.IsNullOrEmpty(label))
-                MakeText(root, "Label", required ? label + " <color=#c8a84b>*</color>" : label, 12f, cMuted)
-                    .Track(0.1f).Upper();
+            {
+                TextMeshProUGUI lbl = MakeText(root, "Label", label, 12f, cMuted).Track(0.1f).Upper();
+                if (required)
+                {
+                    if (lbl.GetComponent<IOWLocalizedText>() != null) Localize(lbl, label, " <color=#c8a84b>*</color>");
+                    else lbl.text = label + " <color=#c8a84b>*</color>";
+                }
+            }
 
             var box = MakeImage(root, "Input", cBg, true);
             Sz(box, h: 40f);
@@ -803,7 +878,7 @@ namespace IslandOfWar.UI
             string label = p.name;
             if (isMe)
                 label += " <size=" + Mathf.RoundToInt(P(12f)) + "><color=#" +
-                         ColorUtility.ToHtmlStringRGB(cMuted) + ">(you)</color></size>";
+                         ColorUtility.ToHtmlStringRGB(cMuted) + ">" + Loc.T("(you)") + "</color></size>";
             MakeText(left, "Name", label, 14f, isMe ? cGold : cText);
 
             if (p.isHost) MakeBadge(row.transform, "HOST", cGold, cGold.A(0.4f), cGold.A(0.1f));
@@ -840,7 +915,7 @@ namespace IslandOfWar.UI
                 Sz(left, flexW: 1f);
                 Color c = m.win ? cGreen : cRed;
                 MakeBadge(left, m.win ? "WIN" : "LOSS", c, c.A(0.4f), c.A(0.1f), 10f, 6f, 2f, 0.05f);
-                MakeText(left, "Map", m.map, 12f, cText);
+                MakeText(left, "Map", (m.map != null && m.map.StartsWith("Island ")) ? Loc.T("Island") + m.map.Substring(6) : m.map, 12f, cText);
 
                 var right = MakeRect(row, "Right");
                 HBox(right, 12f, null, TextAnchor.MiddleLeft);

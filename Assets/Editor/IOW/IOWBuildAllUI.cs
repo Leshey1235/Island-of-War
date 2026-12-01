@@ -201,7 +201,7 @@ namespace IslandOfWar.EditorTools
             MakeText(right, "Label", "Commander", 12f, cMuted).Track(0.1f).Upper();
             var chip = MakeImage(right, "Chip", cGold.A(0.1f));
             HBox(chip, 0f, PadXY(10f, 4f), TextAnchor.MiddleCenter);
-            c.mainNickname = MakeText(chip.transform, "Nickname", "Commander", 12f, cGold).Bold().Track(0.05f);
+            c.mainNickname = MakeText(chip.transform, "Nickname", "Commander", 12f, cGold).Bold().Track(0.05f).NoLoc();
             AddBorder(chip.rectTransform, cGold.A(0.4f));
 
             var hl = MakeImage(header, "Line", cLine);
@@ -246,9 +246,9 @@ namespace IslandOfWar.EditorTools
             var dot = MakeDot(status, "Dot", 6f, cGreen);
             dot.gameObject.AddComponent<IOWPulse>();
             c.mainStatusDot = dot;
-            c.mainStatusLabel = MakeText(status, "Online", "Online", 12f, cMuted).Track(0.05f);
+            c.mainStatusLabel = MakeText(status, "Online", "Online", 12f, cMuted).Track(0.05f).NoLoc();
             MakeText(footer, "Separator", "|", 12f, cDim);
-            c.mainServerStatus = MakeText(footer, "Server", "NO ACTIVE SESSION", 12f, cDim).Track(0.05f);
+            c.mainServerStatus = MakeText(footer, "Server", "NO ACTIVE SESSION", 12f, cDim).Track(0.05f).NoLoc();
 
             var fl = MakeImage(footer, "Line", cLine);
             IgnoreLayout(fl.gameObject);
@@ -337,7 +337,7 @@ namespace IslandOfWar.EditorTools
             HBox(status, 8f, PadXY(12f, 8f), TextAnchor.MiddleLeft);
             var dot = MakeDot(status.transform, "Dot", 6f, cGreen);
             dot.gameObject.AddComponent<IOWPulse>();
-            c.roomStatus = MakeText(status.transform, "Text", "Waiting for players to join...", 12f, cMuted).Track(0.05f);
+            c.roomStatus = MakeText(status.transform, "Text", "Waiting for players to join...", 12f, cMuted).Track(0.05f).NoLoc();
             AddBorder(status.rectTransform, cLine);
 
             var wrap = MakeRect(m.body, "Actions");

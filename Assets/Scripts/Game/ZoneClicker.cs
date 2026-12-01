@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -6,6 +7,9 @@ public class ZoneClicker : MonoBehaviour
 {
     public static ZoneClicker Instance { get; private set; }
     public ZoneData SelectedZone { get; private set; }
+
+    // зоны, у которых сейчас включена рамка выделения (для центра - все пять)
+    private readonly List<ZoneData> highlighted = new List<ZoneData>();
 
     private void Awake()
     {
@@ -46,18 +50,33 @@ public class ZoneClicker : MonoBehaviour
     {
         if (zone == SelectedZone) return;
 
-        if (SelectedZone != null)
+        for (int i = 0; i < highlighted.Count; i++)
         {
-            var oldVisual = SelectedZone.GetComponent<ZoneVisual>();
-            if (oldVisual != null) oldVisual.SetSelected(false);
+            if (highlighted[i] == null) continue;
+            var v = highlighted[i].GetComponent<ZoneVisual>();
+            if (v != null) v.SetSelected(false);
         }
+        highlighted.Clear();
 
         SelectedZone = zone;
+        if (zone == null) return;
 
-        if (zone != null)
+        // центр - это одна территория из пяти зон: выделяем её целиком
+        if (zone.Type == ZoneType.Center && MapManager.Instance != null)
         {
-            var visual = zone.GetComponent<ZoneVisual>();
-            if (visual != null) visual.SetSelected(true);
+            var zones = MapManager.Instance.zones;
+            for (int i = 0; i < zones.Count; i++)
+                if (zones[i] != null && zones[i].Type == ZoneType.Center) highlighted.Add(zones[i]);
+        }
+        else
+        {
+            highlighted.Add(zone);
+        }
+
+        for (int i = 0; i < highlighted.Count; i++)
+        {
+            var v = highlighted[i].GetComponent<ZoneVisual>();
+            if (v != null) v.SetSelected(true);
         }
     }
 }

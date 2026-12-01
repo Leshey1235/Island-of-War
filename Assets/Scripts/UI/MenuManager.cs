@@ -145,8 +145,27 @@ public class MenuManager : MonoBehaviour
         IOWCommon.BindSettings(musicSlider, musicValue, effectsSlider, effectsValue, fullscreenToggle, resolutionDropdown);
     }
 
-    void OnEnable() { LobbyPlayer.OnPlayersUpdated += RefreshRoom; }
-    void OnDisable() { LobbyPlayer.OnPlayersUpdated -= RefreshRoom; }
+    void OnEnable()
+    {
+        LobbyPlayer.OnPlayersUpdated += RefreshRoom;
+        Loc.Changed += OnLanguageChanged;
+    }
+
+    void OnDisable()
+    {
+        LobbyPlayer.OnPlayersUpdated -= RefreshRoom;
+        Loc.Changed -= OnLanguageChanged;
+    }
+
+    /// <summary>Тексты, которые задаёт код (а не статичные подписи), перерисовываем вручную.</summary>
+    void OnLanguageChanged()
+    {
+        RefreshNicknameTexts();
+        RefreshRoom();
+        UpdateMainStatus();
+        if (statisticsPanel != null && statisticsPanel.activeInHierarchy) RefreshStats();
+        if (!_connecting && joinConnectLabel != null) joinConnectLabel.text = Loc.T("Connect");
+    }
 
     void Start()
     {
@@ -359,7 +378,7 @@ public class MenuManager : MonoBehaviour
     {
         t01 = Mathf.Clamp01(t01);
         loadingFill.anchorMax = new Vector2(t01, 1f);
-        if (status != null) loadingStatus.text = status;
+        if (status != null) loadingStatus.text = Loc.T(status);
         loadingPercent.text = Mathf.FloorToInt(t01 * 100f) + "%";
     }
 
@@ -429,10 +448,10 @@ public class MenuManager : MonoBehaviour
 
     void RefreshNicknameTexts()
     {
-        string n = HasNickname() ? GetNickname() : "Commander";
+        string n = HasNickname() ? GetNickname() : Loc.T("Commander");
         if (mainNickname != null) mainNickname.text = n;
         if (settingsNickname != null) settingsNickname.text = n;
-        if (statSubtitle != null) statSubtitle.text = "Commander: " + n;
+        if (statSubtitle != null) statSubtitle.text = Loc.F("Commander: {0}", n);
     }
 
     // ============================================================ сеть: создать / подключиться
@@ -475,7 +494,7 @@ public class MenuManager : MonoBehaviour
         NetworkManager.singleton.networkAddress = ip;
 
         _connecting = true;
-        joinConnectLabel.text = "Connecting...";
+        joinConnectLabel.text = Loc.T("Connecting...");
         joinConnect.interactable = false;
 
         Debug.Log("Connecting to: " + ip);
@@ -485,7 +504,7 @@ public class MenuManager : MonoBehaviour
     void ResetJoinState()
     {
         _connecting = false;
-        joinConnectLabel.text = "Connect";
+        joinConnectLabel.text = Loc.T("Connect");
         RefreshJoinValidity();
     }
 
@@ -520,10 +539,10 @@ public class MenuManager : MonoBehaviour
 
     IEnumerator CopyFeedback()
     {
-        createCopyLabel.text = "Copied";
+        createCopyLabel.text = Loc.T("Copied");
         createCopyLabel.color = IOWUIKit.cGreen;
         yield return new WaitForSecondsRealtime(2f);
-        createCopyLabel.text = "Copy IP";
+        createCopyLabel.text = Loc.T("Copy IP");
         createCopyLabel.color = IOWUIKit.cMuted;
     }
 
@@ -579,11 +598,11 @@ public class MenuManager : MonoBehaviour
         }
 
         IOWUIKit.FillPlayers(roomList, list, Mathf.Min(maxPlayers, 8));
-        roomSubtitle.text = "Session active — " + list.Count + "/" + maxPlayers + " players";
+        roomSubtitle.text = Loc.F("Session active — {0}/{1} players", list.Count, maxPlayers);
         roomCount.text = list.Count + "/" + maxPlayers;
 
         bool host = NetworkServer.active;
-        roomStatus.text = host ? "Waiting for players to join..." : "Waiting for host to start...";
+        roomStatus.text = Loc.T(host ? "Waiting for players to join..." : "Waiting for host to start...");
         roomStartWrap.SetActive(host);
     }
 
@@ -591,7 +610,7 @@ public class MenuManager : MonoBehaviour
     void RefreshStats()
     {
         IOWCommon.FillStats(statHours, statWins, statLosses, statPercent, statMatches);
-        statSubtitle.text = "Commander: " + (HasNickname() ? GetNickname() : "Commander");
+        statSubtitle.text = Loc.F("Commander: {0}", HasNickname() ? GetNickname() : Loc.T("Commander"));
     }
 
     // ============================================================ правила / настройки / статус
@@ -600,19 +619,19 @@ public class MenuManager : MonoBehaviour
         if (mainPanel == null || !mainPanel.activeInHierarchy) return;
 
         bool online = NetworkClient.isConnected;
-        if (mainStatusLabel != null) mainStatusLabel.text = online ? "Online" : "Offline";
+        if (mainStatusLabel != null) mainStatusLabel.text = Loc.T(online ? "Online" : "Offline");
         if (mainStatusDot != null) mainStatusDot.color = online ? IOWUIKit.cGreen : IOWUIKit.cDim;
 
         if (mainServerStatus == null) return;
         if (online && NetworkManager.singleton != null)
         {
             int ping = Mathf.RoundToInt((float)(NetworkTime.rtt * 1000.0));
-            mainServerStatus.text = "SERVER: " + NetworkManager.singleton.networkAddress.ToUpperInvariant() +
-                                    " — PING: " + ping + "ms";
+            mainServerStatus.text = Loc.F("SERVER: {0} — PING: {1}ms",
+                NetworkManager.singleton.networkAddress.ToUpperInvariant(), ping);
         }
         else
         {
-            mainServerStatus.text = "NO ACTIVE SESSION";
+            mainServerStatus.text = Loc.T("NO ACTIVE SESSION");
         }
     }
 }

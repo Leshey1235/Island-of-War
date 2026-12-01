@@ -14,11 +14,15 @@ public class GamePlayer : NetworkBehaviour
     // чат: ник, цвет, текст, моё ли сообщение
     public static event Action<string, Color, string, bool> OnChatMessage;
 
+    // бой: зона, атакующий, защитник, число атакующих, число защитников, зона захвачена?
+    public static event Action<int, int, int, int, int, bool> OnBattleReport;
+    public static event Action<int> OnPlayerEliminated;
+
     // ---- правила экономики (из документа правил) ----
     public const int HireWoodCost = 8;
     public const int HireFoodCost = 8;
     public const int TrainIronCost = 5;
-    public const float OrderSeconds = 15f;   // перераспределение, превращение в воина, переезд армии
+    public const int OrderTicks = 1;         // переезд рабочих/воинов и обучение выполняются на ближайшем тике
 
     // грид карты 5x5 (индекс зоны = row*5+col, как в MapManager.GetZone)
     private const int GridSize = 5;
@@ -58,7 +62,7 @@ public class GamePlayer : NetworkBehaviour
         public int Zone;
         public int Slot;
         public int Count = 1; // используется для Warrior (сколько воинов в приказе)
-        public float CompleteAt;
+        public int CompleteTick;
     }
 
     private readonly List<Order> orders = new List<Order>();
@@ -139,6 +143,18 @@ public class GamePlayer : NetworkBehaviour
     }
 
     [ClientRpc]
+    private void RpcBattle(int zoneIndex, int attacker, int defender, int attackers, int defenders, bool captured)
+    {
+        OnBattleReport?.Invoke(zoneIndex, attacker, defender, attackers, defenders, captured);
+    }
+
+    [ClientRpc]
+    private void RpcEliminated(int playerIndex)
+    {
+        OnPlayerEliminated?.Invoke(playerIndex);
+    }
+
+    [ClientRpc]
     private void RpcChat(string nick, Color color, string message)
     {
         // isLocalPlayer == true только на клиенте автора сообщения
@@ -197,7 +213,7 @@ public class GamePlayer : NetworkBehaviour
         if (dst != null)
         {
             TransitWorkers++;
-            orders.Add(new Order { Type = OrderType.Move, Zone = toZone, Slot = toSlot, CompleteAt = Time.time + OrderSeconds });
+            orders.Add(new Order { Type = OrderType.Move, Zone = toZone, Slot = toSlot, CompleteTick = CurrentTick() + OrderTicks });
             AddIncoming(toZone, toSlot, 1);
         }
 
@@ -214,7 +230,7 @@ public class GamePlayer : NetworkBehaviour
         if (!ConsumeResources(0, 0, TrainIronCost)) return;
 
         TrainingWorkers++;
-        orders.Add(new Order { Type = OrderType.Train, CompleteAt = Time.time + OrderSeconds });
+        orders.Add(new Order { Type = OrderType.Train, CompleteTick = CurrentTick() + OrderTicks });
         RecalcIdle();
     }
 
@@ -235,13 +251,28 @@ public class GamePlayer : NetworkBehaviour
 
         ZoneData zone = zones[zoneIndex];
         if (zone == null || zone.OwnerPlayerIndex >= 0) return; // уже занята
-        if (!IsAdjacentToOwned(zoneIndex)) return;               // должна граничить с открытой вашей зоной
+
+        bool isCenter = zone.Type == ZoneType.Center;
+        if (isCenter)
+        {
+            if (!CanOpenCenter()) return;                         // центр открывается целиком, одна оплата
+        }
+        else if (!IsAdjacentToOwned(zoneIndex)) return;           // должна граничить с открытой вашей зоной
 
         int wood, food, iron;
         GetOpenCost(zone, out wood, out food, out iron);
         if (!ConsumeResources(wood, food, iron)) return;
 
         zone.OwnerPlayerIndex = PlayerIndex;
+        if (isCenter)
+        {
+            for (int i = 0; i < zones.Count; i++)
+            {
+                ZoneData cz = zones[i];
+                if (cz != null && cz.Type == ZoneType.Center && cz.OwnerPlayerIndex < 0)
+                    cz.OwnerPlayerIndex = PlayerIndex;
+            }
+        }
 
         if (garrisonWarriors > 0)
         {
@@ -258,7 +289,11 @@ public class GamePlayer : NetworkBehaviour
         }
     }
 
-    /// <summary>Перевести воинов между своими граничащими зонами. 15 секунд, в пути не защищают территорию.</summary>
+    /// <summary>
+    /// Отправить воинов в соседнюю зону (одно тик). Если зона ваша - они усиливают гарнизон;
+    /// если открыта кем-то другим - начинается бой, а при победе вы захватываете зону.
+    /// Неоткрытые зоны армией не занять - их нужно открыть за ресурсы.
+    /// </summary>
     [Command]
     public void CmdMoveWarrior(int fromZone, int toZone, int count)
     {
@@ -266,12 +301,13 @@ public class GamePlayer : NetworkBehaviour
         if (!IsAdjacent(fromZone, toZone)) return;
 
         ZoneData src = GetOwnedZone(fromZone);
-        ZoneData dst = GetOwnedZone(toZone);
+        ZoneData dst = GetZoneAny(toZone);
         if (src == null || dst == null) return;
+        if (dst.OwnerPlayerIndex < 0) return;
         if (src.CurrentWarriors < count) return;
 
         src.CurrentWarriors -= count;
-        orders.Add(new Order { Type = OrderType.Warrior, Zone = toZone, Count = count, CompleteAt = Time.time + OrderSeconds });
+        orders.Add(new Order { Type = OrderType.Warrior, Zone = toZone, Count = count, CompleteTick = CurrentTick() + OrderTicks });
     }
 
     #endregion
@@ -322,17 +358,16 @@ public class GamePlayer : NetworkBehaviour
         return false;
     }
 
-    /// <summary>Вызывается GameManager каждую секунду: завершает переезды рабочих, превращения и переезды воинов.</summary>
+    /// <summary>Вызывается GameManager на каждом тике: завершает переезды рабочих, обучение и переезды воинов.</summary>
     [Server]
-    public void ProcessOrders()
+    public void ProcessOrders(int tick)
     {
         if (orders.Count == 0) return;
 
-        float now = Time.time;
         for (int i = 0; i < orders.Count; i++)
         {
             Order o = orders[i];
-            if (now < o.CompleteAt) continue;
+            if (tick < o.CompleteTick) continue;
 
             orders.RemoveAt(i);
             i--;
@@ -358,11 +393,9 @@ public class GamePlayer : NetworkBehaviour
                     if (baseZone != null) baseZone.CurrentWarriors++;
                 }
             }
-            else // Warrior: переезд армии между зонами
+            else // Warrior: армия прибыла - усиливает свою зону или вступает в бой
             {
-                ZoneData dst = GetOwnedZone(o.Zone);
-                if (dst != null) dst.CurrentWarriors += o.Count;
-                // если зона потеряна за время переезда - воины просто теряются (не описано в правилах отдельно)
+                ArriveWarriors(o.Zone, o.Count);
             }
         }
 
@@ -398,9 +431,8 @@ public class GamePlayer : NetworkBehaviour
         // Условие поражения: нет рабочих
         if (TotalWorkers <= 0)
         {
-            IsDefeated = true;
-            TotalWorkers = 0;
             Debug.Log($"[Server] Игрок {Nickname} проиграл! Закончились рабочие.");
+            Eliminate();
         }
     }
 
@@ -413,8 +445,7 @@ public class GamePlayer : NetworkBehaviour
             if (TotalWarriors > 0)
             {
                 TotalWarriors--;
-                ZoneData baseZone = GetBaseZone();
-                if (baseZone != null && baseZone.CurrentWarriors > 0) baseZone.CurrentWarriors--;
+                RemoveOneWarriorFromZones();
             }
             else if (TotalWorkers > 0)
             {
@@ -491,6 +522,173 @@ public class GamePlayer : NetworkBehaviour
 
     #endregion
 
+    #region Combat (server)
+
+    /// <summary>
+    /// Армия прибыла в зону. Своя зона - просто усиление. Чужая - бой: каждый воин убивает одного защитника.
+    /// Если нападающие уцелели (или защитников не было) - они захватывают зону, рабочие прежнего владельца
+    /// уходят на базу. Потеря базы означает выбывание игрока.
+    /// </summary>
+    [Server]
+    private void ArriveWarriors(int zoneIndex, int count)
+    {
+        ZoneData dst = GetZoneAny(zoneIndex);
+        if (dst == null || dst.OwnerPlayerIndex < 0)
+        {
+            ReturnWarriorsHome(count); // зона больше никому не принадлежит - армия возвращается
+            return;
+        }
+
+        if (dst.OwnerPlayerIndex == PlayerIndex)
+        {
+            dst.CurrentWarriors += count;
+            return;
+        }
+
+        GamePlayer defender = FindPlayerByIndex(dst.OwnerPlayerIndex);
+        int defenderIdx = dst.OwnerPlayerIndex;
+        int defenders = dst.CurrentWarriors;
+        int killed = Mathf.Min(count, defenders);
+        int remaining = count - killed;
+
+        if (killed > 0)
+        {
+            dst.CurrentWarriors = defenders - killed;
+            if (defender != null) defender.TotalWarriors = Mathf.Max(0, defender.TotalWarriors - killed);
+            TotalWarriors = Mathf.Max(0, TotalWarriors - killed);
+        }
+
+        bool captured = remaining > 0;
+        RpcBattle(zoneIndex, PlayerIndex, defenderIdx, count, defenders, captured);
+        if (captured) CaptureZone(dst, defender, remaining);
+    }
+
+    [Server]
+    private void CaptureZone(ZoneData zone, GamePlayer previous, int garrison)
+    {
+        bool wasBase = previous != null && previous.GetBaseZone() == zone;
+
+        if (previous != null) previous.EvictFrom(zone);
+        zone.OwnerPlayerIndex = PlayerIndex;
+        zone.CurrentWarriors = garrison;
+
+        if (wasBase && previous != null) previous.Eliminate();
+    }
+
+    /// <summary>Рабочие уходят из потерянной зоны (становятся свободными), едущие к ней разворачиваются.</summary>
+    [Server]
+    private void EvictFrom(ZoneData zone)
+    {
+        if (zone.Type == ZoneType.Base)
+        {
+            zone.BaseWoodWorkers = 0;
+            zone.BaseFoodWorkers = 0;
+            zone.BaseIronWorkers = 0;
+        }
+        else
+        {
+            zone.CurrentWorkers = 0;
+        }
+
+        if (MapManager.Instance != null)
+        {
+            int zi = MapManager.Instance.zones.IndexOf(zone);
+            for (int i = orders.Count - 1; i >= 0; i--)
+            {
+                Order o = orders[i];
+                if (o.Type != OrderType.Move || o.Zone != zi) continue;
+                AddIncoming(o.Zone, o.Slot, -1);
+                TransitWorkers = Mathf.Max(0, TransitWorkers - 1);
+                orders.RemoveAt(i);
+            }
+        }
+        RecalcIdle();
+    }
+
+    /// <summary>Игрок выбывает (потерял базу или всех рабочих): его территории становятся свободными.</summary>
+    [Server]
+    public void Eliminate()
+    {
+        if (IsDefeated) return;
+        IsDefeated = true;
+
+        if (MapManager.Instance != null)
+        {
+            foreach (var z in MapManager.Instance.zones)
+            {
+                if (z == null || z.OwnerPlayerIndex != PlayerIndex) continue;
+                z.OwnerPlayerIndex = -1;
+                z.CurrentWarriors = 0;
+                z.CurrentWorkers = 0;
+                z.BaseWoodWorkers = 0;
+                z.BaseFoodWorkers = 0;
+                z.BaseIronWorkers = 0;
+            }
+        }
+
+        orders.Clear();
+        IncomingWorkers.Clear();
+        TotalWorkers = 0;
+        TotalWarriors = 0;
+        IdleWorkers = 0;
+        TransitWorkers = 0;
+        TrainingWorkers = 0;
+        RpcEliminated(PlayerIndex);
+    }
+
+    [Server]
+    private void ReturnWarriorsHome(int count)
+    {
+        ZoneData baseZone = GetBaseZone();
+        if (baseZone != null && baseZone.OwnerPlayerIndex == PlayerIndex) baseZone.CurrentWarriors += count;
+        else TotalWarriors = Mathf.Max(0, TotalWarriors - count);
+    }
+
+    /// <summary>Голод: воин погибает там, где стоит (сначала тыл, затем самая большая армия, затем в пути).</summary>
+    [Server]
+    private void RemoveOneWarriorFromZones()
+    {
+        ZoneData baseZone = GetBaseZone();
+        if (baseZone != null && baseZone.CurrentWarriors > 0) { baseZone.CurrentWarriors--; return; }
+
+        ZoneData best = null;
+        int bestCount = 0;
+        if (MapManager.Instance != null)
+        {
+            foreach (var z in MapManager.Instance.zones)
+            {
+                if (z == null || z.OwnerPlayerIndex != PlayerIndex) continue;
+                if (z.CurrentWarriors > bestCount) { bestCount = z.CurrentWarriors; best = z; }
+            }
+        }
+        if (best != null) { best.CurrentWarriors--; return; }
+
+        for (int i = orders.Count - 1; i >= 0; i--)
+        {
+            if (orders[i].Type != OrderType.Warrior) continue;
+            orders[i].Count--;
+            if (orders[i].Count <= 0) orders.RemoveAt(i);
+            return;
+        }
+    }
+
+    private static GamePlayer FindPlayerByIndex(int index)
+    {
+        for (int i = 0; i < Players.Count; i++)
+            if (Players[i] != null && Players[i].PlayerIndex == index) return Players[i];
+        return null;
+    }
+
+    private ZoneData GetZoneAny(int zoneIndex)
+    {
+        if (MapManager.Instance == null) return null;
+        var zones = MapManager.Instance.zones;
+        if (zoneIndex < 0 || zoneIndex >= zones.Count) return null;
+        return zones[zoneIndex];
+    }
+
+    #endregion
+
     #region Zone helpers (shared - читаются и сервером, и клиентом для отображения UI)
 
     /// <summary>Стоимость открытия зоны (таблица 1.3 из правил). Общий центр - фиксированная цена 40/40/40.
@@ -529,6 +727,25 @@ public class GamePlayer : NetworkBehaviour
         return false;
     }
 
+    /// <summary>
+    /// Центр можно открыть, если все 5 центральных зон свободны и хотя бы одна из них
+    /// граничит с вашей территорией (третьей зоной). Открывается сразу вся пятёрка.
+    /// </summary>
+    public bool CanOpenCenter()
+    {
+        if (MapManager.Instance == null) return false;
+        var zones = MapManager.Instance.zones;
+        bool adjacent = false;
+        for (int i = 0; i < zones.Count; i++)
+        {
+            ZoneData z = zones[i];
+            if (z == null || z.Type != ZoneType.Center) continue;
+            if (z.OwnerPlayerIndex >= 0) return false;
+            if (IsAdjacentToOwned(i)) adjacent = true;
+        }
+        return adjacent;
+    }
+
     /// <summary>Соседние ли две зоны по сетке 5x5 (общая грань).</summary>
     public static bool IsAdjacent(int a, int b)
     {
@@ -552,6 +769,11 @@ public class GamePlayer : NetworkBehaviour
     }
 
     private static int IncomingKey(int zoneIndex, int slot) { return zoneIndex * 4 + slot; }
+
+    private static int CurrentTick()
+    {
+        return GameManager.Instance != null ? GameManager.Instance.TickCount : 0;
+    }
 
     [Server]
     private void AddIncoming(int zoneIndex, int slot, int delta)

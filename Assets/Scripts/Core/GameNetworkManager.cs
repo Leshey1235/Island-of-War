@@ -29,9 +29,19 @@ public class GameNetworkManager : NetworkManager
         }
     }
 
+    // у каждого клиента (и у хоста) начало перехода в игровую сцену - показываем заставку загрузки
+    public override void OnClientChangeScene(string newSceneName, SceneOperation sceneOperation, bool customHandling)
+    {
+        base.OnClientChangeScene(newSceneName, sceneOperation, customHandling);
+
+        if (System.IO.Path.GetFileNameWithoutExtension(newSceneName) == GameSceneName)
+            GameLoadingScreen.Show();
+    }
+
     public override void OnClientDisconnect()
     {
         base.OnClientDisconnect();
+        GameLoadingScreen.Hide(); // связь потеряна - заставка не должна остаться на экране
 
         if (isHostStopping) return;
 
@@ -82,6 +92,7 @@ public class GameNetworkManager : NetworkManager
     {
         if (!NetworkServer.active) return;
         Debug.Log("Переход в игровую сцену...");
+        GameLoadingScreen.Show();
         ServerChangeScene(GameSceneName);
     }
 
